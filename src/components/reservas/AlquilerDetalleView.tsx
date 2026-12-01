@@ -1427,7 +1427,7 @@ export default function AlquilerDetalleView({
             =================================================================== */}
         {esAdmin && (
           <div className="border-t border-[#EDEDED] pt-3.5 space-y-3">
-            {/* Tarjeta visible de dirección y coordenadas para entregas a domicilio */}
+            {/* Tarjeta visible de dirección copiable y mapa para retiro en patio o entrega a domicilio */}
             <DeliveryPointCard
               modalidadEntrega={reserva.modalidadEntrega}
               sedeNombre={reserva.sedeNombre}

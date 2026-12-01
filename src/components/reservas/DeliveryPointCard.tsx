@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import {
-  formatearCoordenadasHumanas,
   formatearDistanciaKm,
   PATIO_COORDENADAS_DEFECTO,
 } from '@/lib/ubicacion';
 import MapboxCanvas from '@/components/alquiler/MapboxCanvas';
+
+const DIRECCION_PATIO_PRINCIPAL = 'Cra. 43A #11 Sur-50, El Poblado, Medellín';
 
 export interface DeliveryPointCardProps {
   modalidadEntrega: 'PATIO_PRINCIPAL' | 'DOMICILIO_MEDELLIN';
@@ -57,21 +58,32 @@ export default function DeliveryPointCard({
     Number.isFinite(latEfectiva) &&
     Number.isFinite(lngEfectiva);
 
-  const coordsTexto = tieneCoords
-    ? formatearCoordenadasHumanas(latEfectiva, lngEfectiva)
-    : null;
+  const direccionCopiable = esDomicilio
+    ? direccionEntrega?.trim() || null
+    : DIRECCION_PATIO_PRINCIPAL;
 
-  const copiarCoordenadas = async () => {
-    if (!coordsTexto || typeof navigator === 'undefined' || !navigator.clipboard) {
+  const direccionVisible =
+    direccionCopiable ?? 'Dirección por confirmar con el cliente';
+
+  const copiarDireccion = async () => {
+    if (
+      !direccionCopiable ||
+      typeof navigator === 'undefined' ||
+      !navigator.clipboard
+    ) {
       return;
     }
     try {
-      await navigator.clipboard.writeText(coordsTexto);
+      await navigator.clipboard.writeText(direccionCopiable);
       setCopiado(true);
-      onAviso?.('Coordenadas de entrega copiadas al portapapeles');
+      onAviso?.(
+        esDomicilio
+          ? 'Dirección de entrega copiada al portapapeles'
+          : 'Dirección de patio copiada al portapapeles'
+      );
       window.setTimeout(() => setCopiado(false), 2200);
     } catch {
-      onAviso?.('No se pudieron copiar las coordenadas');
+      onAviso?.('No se pudo copiar la dirección');
     }
   };
 
@@ -89,9 +101,7 @@ export default function DeliveryPointCard({
                 : 'Punto de retiro en patio'}
           </span>
           <p className="mt-0.5 text-sm font-bold text-[#111827] dark:text-[#EDEDED]">
-            {esDomicilio
-              ? direccionEntrega || 'Dirección por confirmar con el cliente'
-              : `${sedeNombre} · Cra. 43A #11 Sur-50, El Poblado, Medellín`}
+            {esDomicilio ? `Despacho desde ${sedeNombre}` : sedeNombre}
           </p>
         </div>
 
@@ -118,28 +128,30 @@ export default function DeliveryPointCard({
         </p>
       )}
 
-      {coordsTexto && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#9CA3AF]/40 bg-white px-3 py-2 dark:border-white/12 dark:bg-[#1F2937]">
-          <div className="min-w-0">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#4B5563] dark:text-[#D1D5DB]">
-              {esDomicilio ? 'Coordenadas exactas (Ley 1581)' : 'Coordenadas sede Patio'}
-            </span>
-            <span className="font-mono text-xs font-bold text-[#111827] tabular-nums dark:text-[#EDEDED]">
-              {coordsTexto}
-            </span>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#9CA3AF]/40 bg-white px-3 py-2 dark:border-white/12 dark:bg-[#1F2937]">
+        <div className="min-w-0">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#4B5563] dark:text-[#D1D5DB]">
+            {esDomicilio ? 'Dirección de entrega' : 'Dirección de patio'}
+          </span>
+          <span className="mt-0.5 block text-xs font-bold text-[#111827] dark:text-[#EDEDED]">
+            {direccionVisible}
+          </span>
+        </div>
 
-          <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
+          {direccionCopiable && (
             <button
               type="button"
               onClick={() => {
-                void copiarCoordenadas();
+                void copiarDireccion();
               }}
               className="fx-press min-h-[44px] rounded-[10px] border border-[#9CA3AF]/60 bg-[#EDEDED] px-3 py-1.5 text-xs font-bold text-[#111827] hover:bg-[#9CA3AF]/25 cursor-pointer dark:border-white/15 dark:bg-[#111827] dark:text-[#EDEDED] dark:hover:bg-white/10"
             >
-              {copiado ? 'Copiadas ✓' : 'Copiar'}
+              {copiado ? 'Copiada ✓' : 'Copiar'}
             </button>
+          )}
 
+          {tieneCoords && (
             <button
               type="button"
               aria-expanded={mostrarMapa}
@@ -148,9 +160,9 @@ export default function DeliveryPointCard({
             >
               {mostrarMapa ? 'Ocultar mapa' : 'Ver en mapa'}
             </button>
-          </div>
+          )}
         </div>
-      )}
+      </div>
 
       {mostrarMapa && tieneCoords && (
         <MapboxCanvas
@@ -165,7 +177,7 @@ export default function DeliveryPointCard({
           patioDireccion={
             esDomicilio
               ? entregaReferencia ?? direccionEntrega
-              : 'Cra. 43A #11 Sur-50, El Poblado, Medellín'
+              : DIRECCION_PATIO_PRINCIPAL
           }
           heightClass="h-[230px]"
         />
