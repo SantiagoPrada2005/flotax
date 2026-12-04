@@ -123,6 +123,7 @@ export const reservas = sqliteTable(
     motivoRechazo: text('motivo_rechazo'),
     creadoPorId: text('creado_por_id').references(() => user.id),
     confirmadoPorId: text('confirmado_por_id').references(() => user.id),
+    evidenciaPurgadaEn: integer('evidencia_purgada_en', { mode: 'timestamp' }),
     creadoEn: integer('creado_en', { mode: 'timestamp' }).notNull(),
     actualizadoEn: integer('actualizado_en', { mode: 'timestamp' }).notNull(),
   },

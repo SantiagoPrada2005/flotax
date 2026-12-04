@@ -41,6 +41,9 @@ export const politicasLocal = sqliteTable('politicas_local', {
   representanteLegal: text('representante_legal'),
   municipioContractual: text('municipio_contractual').notNull().default('Medellín, Antioquia'),
 
+  // Retención de evidencia multimedia (fotos/videos de entrega y devolución)
+  diasRetencionEvidencia: integer('dias_retencion_evidencia').notNull().default(90),
+
   creadoEn: integer('creado_en', { mode: 'timestamp' }).notNull(),
   actualizadoEn: integer('actualizado_en', { mode: 'timestamp' }).notNull(),
 });

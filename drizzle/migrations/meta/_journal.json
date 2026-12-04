@@ -78,6 +78,13 @@
       "when": 1795487308024,
       "tag": "0010_aspiring_cable",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796353110380,
+      "tag": "0011_hot_kat_farrell",
+      "breakpoints": true
     }
   ]
 }

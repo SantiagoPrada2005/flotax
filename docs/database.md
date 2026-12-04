@@ -176,6 +176,7 @@ Políticas operativas, tarifarias, recargos de mora y datos jurídicos del arren
 | `nit_arrendador` | TEXT | NULLABLE | NIT y razón social del arrendador para contratos PDF. |
 | `representante_legal` | TEXT | NULLABLE | Nombre del representante legal del local. |
 | `municipio_contractual` | TEXT | NOT NULL, DEFAULT 'Medellín, Antioquia' | Jurisdicción contractual por defecto. |
+| `dias_retencion_evidencia` | INTEGER | NOT NULL, DEFAULT 90 | Días de conservación de fotos/videos de entrega y devolución tras el cierre. |
 | `creado_en` | TIMESTAMP | NOT NULL | Fecha de creación. |
 | `actualizado_en` | TIMESTAMP | NOT NULL | Fecha de última modificación. |
 
@@ -448,6 +449,7 @@ Solicitudes comerciales de alquiler, bloqueo de fechas en el calendario suizo y 
 | `motivo_rechazo` | TEXT | NULLABLE | Causal explicativa si la solicitud es rechazada. |
 | `creado_por_id` | TEXT | NULLABLE, FK `user.id` | Usuario o asesor que creó la reserva. |
 | `confirmado_por_id` | TEXT | NULLABLE, FK `user.id` | Operador que aprobó la solicitud. |
+| `evidencia_purgada_en` | TIMESTAMP | NULLABLE | Marca de purga ejecutada sobre fotos/videos de entrega y devolución. |
 | `creado_en` | TIMESTAMP | NOT NULL | Fecha de creación. |
 | `actualizado_en` | TIMESTAMP | NOT NULL | Fecha de última actualización. |
 
@@ -617,6 +619,28 @@ Checklist de autoverificación y calificación de calidad del servicio completad
 | `llaves_entregadas` | INTEGER (boolean) | NOT NULL, DEFAULT true | Confirmación de entrega de llaves/accesorios. |
 | `combustible_nivel` | TEXT | NOT NULL, DEFAULT 'MISMO_NIVEL' | 'MISMO_NIVEL', 'CARGA_COMPLETA', 'RECARGA_PENDIENTE'. |
 | `completada_en` | TIMESTAMP | NOT NULL | Fecha y hora de finalización del wizard. |
+
+#### `casos_disputa_alquiler`
+Casos de disputa o problema con el cliente que congelan la purga de evidencia multimedia y, en gravedad `GRAVE`, bloquean el vehículo como `FUERA_SERVICIO`.
+
+| Campo | Tipo | Restricciones | Descripción |
+|-------|------|---------------|-------------|
+| `id` | TEXT | PRIMARY KEY | Identificador único del caso. |
+| `local_id` | TEXT | NOT NULL, FK `locales_alquiler.id` (CASCADE) | Local propietario. |
+| `reserva_id` | TEXT | NOT NULL, FK `reservas.id` (CASCADE) | Reserva/alquiler asociado. |
+| `vehiculo_id` | TEXT | NOT NULL, FK `vehiculos.id` | Vehículo asociado. |
+| `gravedad` | TEXT | NOT NULL | `'LEVE'` o `'GRAVE'`. |
+| `motivo` | TEXT | NOT NULL | `'DANOS_VEHICULO'`, `'FOTOMULTAS'`, `'SALDO_PENDIENTE'`, `'ACCIDENTE'`, `'RETENCION_O_ROBO'`, `'OTRO'`. |
+| `descripcion` | TEXT | NOT NULL | Descripción operativa del problema. |
+| `estado` | TEXT | NOT NULL, DEFAULT 'ABIERTO' | `'ABIERTO'` o `'CERRADO'`. |
+| `resolucion` | TEXT | NULLABLE | Nota de cierre registrada por el administrador de flota. |
+| `abierto_por_id` | TEXT | NOT NULL, FK `user.id` | Operador que reportó el caso. |
+| `cerrado_por_id` | TEXT | NULLABLE, FK `user.id` | Administrador que cerró el caso. |
+| `abierto_en` | TIMESTAMP | NOT NULL | Fecha y hora de apertura. |
+| `cerrado_en` | TIMESTAMP | NULLABLE | Fecha y hora de cierre (reinicia el reloj de retención). |
+| `actualizado_en` | TIMESTAMP | NOT NULL | Última modificación. |
+
+Índices: `casos_disputa_reserva_abierto_uq (reserva_id WHERE estado = 'ABIERTO')`, `casos_disputa_vehiculo_idx (vehiculo_id, estado, gravedad)` y `casos_disputa_local_idx (local_id, estado, abierto_en)`.
 
 ---
 
@@ -846,6 +870,8 @@ erDiagram
     reservas ||--o{ puntos_inspeccion_r2 : "hallazgos R2"
     reservas ||--o{ multimedia_vehiculo : "evidencia por reserva"
     reservas ||--o| evaluaciones_entrega_cliente : "wizard autoverificacion"
+    reservas ||--o{ casos_disputa_alquiler : "retencion y disputas"
+    vehiculos ||--o{ casos_disputa_alquiler : "bloqueo si grave"
 
     inspecciones_periciales ||--o{ puntos_inspeccion_r2 : "registra puntos"
     multimedia_vehiculo ||--o{ puntos_inspeccion_r2 : "foto/video salida y retorno"
