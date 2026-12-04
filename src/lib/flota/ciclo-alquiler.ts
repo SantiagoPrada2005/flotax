@@ -481,19 +481,14 @@ export async function crearReservaConValidaciones(
   const precioDia = vehiculo.precioDia;
   const subtotalTarifaCotizado = diasAlquiler * precioDia;
 
-  let coberturaPct = 8;
   const polRows = await db
     .select()
     .from(politicasLocal)
     .where(eq(politicasLocal.localId, localId))
     .limit(1);
-  if (polRows[0]?.coberturaPericialPct != null) {
-    coberturaPct = polRows[0].coberturaPericialPct;
-  }
 
-  const coberturaPericialCotizada = Math.round(
-    subtotalTarifaCotizado * (coberturaPct / 100)
-  );
+  // Cobertura y peritaje R2 retirado como cobro adicional en nuevas reservas
+  const coberturaPericialCotizada = 0;
 
   // 4.1 Validar modalidad de entrega, cobertura geográfica y recargo por distancia
   const modalidadEntregaFinal: ModalidadEntregaReservaSchema =

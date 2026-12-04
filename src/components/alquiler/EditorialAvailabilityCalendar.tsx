@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ENCABEZADOS_SEMANA_EDITORIAL,
+  POLITICA_OPERATIVA_DEFECTO,
   actualizarRangoAlquilerPorToque,
   alternarFechaEnSeleccion,
   construirCalendarioMes,
   esRangoDisponibleValido,
   expandirRangoAFechas,
   formatearFechaCorta,
+  formatearHorarioOperativo,
   formatearResumenFechasSeleccionadas,
   normalizarFechasSeleccionadas,
   obtenerDiaSemanaEditorial,
@@ -29,6 +31,8 @@ export interface EditorialAvailabilityCalendarProps {
   onChangeRango?: ((inicio: string | null, fin: string | null) => void) | undefined;
   bloquesPrecalculados?: BloqueNoDisponible[] | undefined;
   excluirDiaSiguiente?: boolean | undefined;
+  horaApertura?: string | undefined;
+  horaCierre?: string | undefined;
 }
 
 export default function EditorialAvailabilityCalendar({
@@ -41,6 +45,8 @@ export default function EditorialAvailabilityCalendar({
   onChangeRango,
   bloquesPrecalculados,
   excluirDiaSiguiente = false,
+  horaApertura = POLITICA_OPERATIVA_DEFECTO.horaApertura,
+  horaCierre = POLITICA_OPERATIVA_DEFECTO.horaCierre,
 }: EditorialAvailabilityCalendarProps) {
   const [anioInicial = 2026, mesInicialUno = 10] = hoyISO.split('-').map(Number);
 
@@ -334,7 +340,7 @@ export default function EditorialAvailabilityCalendar({
             Horario estándar
           </span>
           <span className="mt-0.5 block font-mono text-xs font-bold text-[#111827] dark:text-[#EDEDED]">
-            09:00 → 18:00
+            {formatearHorarioOperativo(horaApertura, horaCierre)}
           </span>
         </div>
       </div>

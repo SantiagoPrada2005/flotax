@@ -5,8 +5,13 @@ import { resolveClientTimeContext } from '@/lib/time/client-time';
 import { env } from 'cloudflare:workers';
 import { getDb } from '@/lib/db';
 import { listarReservasD1 } from '@/lib/flota/repositorio-reservas';
-import { listarVehiculos, obtenerLocalPorSlugOId, LOCAL_CANONICO_DEFECTO } from '@/lib/flota';
-import { cuentasFinancieras } from '@/db/schema';
+import {
+  listarVehiculos,
+  obtenerLocalPorSlugOId,
+  LOCAL_CANONICO_DEFECTO,
+  normalizarPoliticaOperativaLocal,
+} from '@/lib/flota';
+import { cuentasFinancieras, politicasLocal } from '@/db/schema';
 import { and, eq } from 'drizzle-orm';
 
 const { dateString: hoyISO } = resolveClientTimeContext(Astro.request);
@@ -30,7 +35,7 @@ const localContexto =
       }
     : LOCAL_CANONICO_DEFECTO);
 
-const [initialReservas, vehiculosDisponibles, cuentasLocal] = await Promise.all([
+const [initialReservas, vehiculosDisponibles, cuentasLocal, politicaRows] = await Promise.all([
   listarReservasD1(db, {
     localId: localContexto.id,
   }),
@@ -53,7 +58,20 @@ const [initialReservas, vehiculosDisponibles, cuentasLocal] = await Promise.all(
           )
         )
     : Promise.resolve([]),
+  db && localContexto.id
+    ? db
+        .select({
+          abonoMinimoPct: politicasLocal.abonoMinimoPct,
+          horaApertura: politicasLocal.horaApertura,
+          horaCierre: politicasLocal.horaCierre,
+        })
+        .from(politicasLocal)
+        .where(eq(politicasLocal.localId, localContexto.id))
+        .limit(1)
+    : Promise.resolve([]),
 ]);
+
+const politicaOperativa = normalizarPoliticaOperativaLocal(politicaRows[0]);
 ---
 
 <LayoutAdmin title="FlotaX — Reservas de Patio" activeTab="search">
@@ -66,6 +84,7 @@ const [initialReservas, vehiculosDisponibles, cuentasLocal] = await Promise.all(
       initialReservas={initialReservas}
       vehiculosDisponibles={vehiculosDisponibles}
       cuentasFinancieras={cuentasLocal}
+      abonoMinimoPct={politicaOperativa.abonoMinimoPct}
     />
   </div>
 </LayoutAdmin>

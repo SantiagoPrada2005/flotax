@@ -16,6 +16,8 @@ export interface AvailabilityOverviewViewProps {
   fechaInicioSeleccionada?: string | null | undefined;
   fechaFinSeleccionada?: string | null | undefined;
   onCambiarRango?: ((inicio: string | null, fin: string | null) => void) | undefined;
+  horaApertura?: string | undefined;
+  horaCierre?: string | undefined;
 }
 
 const TIPOS_LABEL: Record<string, string> = {
@@ -36,6 +38,8 @@ export default function AvailabilityOverviewView({
   fechaInicioSeleccionada,
   fechaFinSeleccionada,
   onCambiarRango,
+  horaApertura,
+  horaCierre,
 }: AvailabilityOverviewViewProps) {
   const [localInicio, setLocalInicio] = useState<string | null>(null);
   const [localFin, setLocalFin] = useState<string | null>(null);
@@ -119,6 +123,8 @@ export default function AvailabilityOverviewView({
           fechaFin={fechaFin}
           onChangeRango={manejarCambioRango}
           bloquesPrecalculados={bloques}
+          horaApertura={horaApertura}
+          horaCierre={horaCierre}
         />
       </div>
 

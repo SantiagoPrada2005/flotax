@@ -360,8 +360,8 @@ describe('Dominio Ubicación, Cobertura y Mapbox - FlotaX', () => {
     assert.equal(resPatio.reserva.entregaLatitud, null);
     assert.equal(resPatio.reserva.entregaLongitud, null);
     assert.equal(resPatio.reserva.recargoEntregaDomicilio, 0);
-    // 3 días * 200.000 = 600.000 + 10% cobertura (60.000) = 660.000
-    assert.equal(resPatio.reserva.totalAlquiler, 660_000);
+    // 3 días * 200.000 = 600.000 (sin cobro de cobertura R2)
+    assert.equal(resPatio.reserva.totalAlquiler, 600_000);
 
     // B) Domicilio fuera de cobertura (Rionegro) rechazado por servidor
     filaInsertada = null;
@@ -427,7 +427,7 @@ describe('Dominio Ubicación, Cobertura y Mapbox - FlotaX', () => {
     assert.ok((resDomicilio.reserva.recargoEntregaDomicilio ?? 0) > 15_000);
     assert.equal(
       resDomicilio.reserva.totalAlquiler,
-      660_000 + (resDomicilio.reserva.recargoEntregaDomicilio ?? 0)
+      600_000 + (resDomicilio.reserva.recargoEntregaDomicilio ?? 0)
     );
   });
 });

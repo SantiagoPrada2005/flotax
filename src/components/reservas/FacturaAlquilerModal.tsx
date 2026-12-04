@@ -149,7 +149,9 @@ export function FacturaAlquilerModal({
                   {reserva.diasAlquiler === 1 ? 'día' : 'días'})
                 </p>
                 <p className="text-[11px] text-[#4B5563] dark:text-[#9CA3AF]">
-                  Tarifa base y cobertura del contrato original
+                  {contrato && contrato.coberturaPericial > 0
+                    ? 'Tarifa base y cobertura del contrato original'
+                    : 'Tarifa base del contrato original'}
                 </p>
               </div>
               <span className="font-mono font-bold text-[#111827] dark:text-[#EDEDED] tabular-nums shrink-0">

@@ -382,14 +382,17 @@ export function obtenerRubrosWaybillReserva(
       monto: subtotalTarifa,
       porcentajeSobreTotal: Math.round((subtotalTarifa / baseCalculo) * 100),
     },
-    {
+  ];
+
+  if (coberturaR2 > 0) {
+    rubros.push({
       id: 'cobertura-r2',
       etiqueta: 'Cobertura e Inspección R2',
       etiquetaCorta: 'Peritaje R2',
       monto: coberturaR2,
       porcentajeSobreTotal: Math.round((coberturaR2 / baseCalculo) * 100),
-    },
-  ];
+    });
+  }
 
   if (recargoDomicilio > 0) {
     rubros.push({
@@ -994,11 +997,12 @@ export function crearReservaMostradorPatio(
   const fin = input.fechaFin >= input.fechaInicio ? input.fechaFin : input.fechaInicio;
   const diasAlquiler = calcularDiasInclusivos(inicio, fin);
   const subtotal = diasAlquiler * vehiculo.precioDia;
-  const totalAlquiler = subtotal + Math.round(subtotal * 0.08);
+  const totalAlquiler = subtotal;
+  const pctAbono = Math.min(100, Math.max(0, Math.round(input.porcentajeAbonoInicial)));
   const montoReportado =
-    input.porcentajeAbonoInicial === 100
+    pctAbono === 100
       ? totalAlquiler
-      : Math.round(totalAlquiler * 0.3);
+      : Math.round(totalAlquiler * (pctAbono / 100));
 
   const codigo = `FLX-${Math.floor(100000 + Math.random() * 900000)}`;
 

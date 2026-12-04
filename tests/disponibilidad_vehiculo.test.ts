@@ -894,12 +894,14 @@ describe('Disponibilidad de Vehículos - FlotaX', () => {
     const cot2Dias = calcularCotizacionPorFechas(
       vehiculoMock,
       ['2026-11-20', '2026-11-22'],
-      0
+      0,
+      50
     );
     assert.equal(cot2Dias.diasAlquiler, 2);
     assert.equal(cot2Dias.subtotalTarifa, 300000);
-    assert.equal(cot2Dias.coberturaPericial, 24000);
-    assert.equal(cot2Dias.totalAlquiler, 324000);
+    assert.equal(cot2Dias.coberturaPericial, 0);
+    assert.equal(cot2Dias.totalAlquiler, 300000);
+    assert.equal(cot2Dias.abonoMinimoReserva, 150000);
   });
 
   test('23. validarReglasRangoAlquiler permite rangos continuos desde 1 día y rechaza huecos o reglas estrictas opcionales', () => {

@@ -2,9 +2,18 @@ import { useState, useMemo, useTransition, useEffect } from 'react';
 import { actions } from 'astro:actions';
 import type { LocalPublicoContexto } from '@/lib/flota/locales-captacion';
 import { normalizarSlugLocal } from '@/lib/flota/locales-captacion';
+import {
+  POLITICA_OPERATIVA_DEFECTO,
+  esRangoHorarioOperativoValido,
+  formatearHorarioOperativo,
+  normalizarPoliticaOperativaLocal,
+  type PoliticaOperativaLocal,
+} from '@/lib/flota/politicas-local';
+import FleetPolicyFields from './FleetPolicyFields';
 
 export interface LocalCatalogShareCardProps {
   local: LocalPublicoContexto;
+  politicaOperativa?: PoliticaOperativaLocal | undefined;
   unidadesCount?: number | undefined;
   compact?: boolean | undefined;
 }
@@ -69,15 +78,24 @@ function generarMatrizQr21(texto: string): boolean[][] {
 
 export default function LocalCatalogShareCard({
   local: initialLocal,
+  politicaOperativa: initialPolitica,
   unidadesCount = 6,
   compact = false,
 }: LocalCatalogShareCardProps) {
+  const politicaInicialNorm = initialPolitica
+    ? normalizarPoliticaOperativaLocal(initialPolitica)
+    : { ...POLITICA_OPERATIVA_DEFECTO };
+
   const [local, setLocal] = useState<LocalPublicoContexto>(initialLocal);
+  const [politica, setPolitica] = useState<PoliticaOperativaLocal>(politicaInicialNorm);
   const [copiado, setCopiado] = useState(false);
   const [modalAbierto, setModalAbierto] = useState<'qr' | 'editar' | null>(null);
   const [slugInput, setSlugInput] = useState(initialLocal.slug);
   const [telefonoInput, setTelefonoInput] = useState(initialLocal.telefono ?? '');
   const [direccionInput, setDireccionInput] = useState(initialLocal.direccion ?? '');
+  const [abonoPctInput, setAbonoPctInput] = useState<number>(politicaInicialNorm.abonoMinimoPct);
+  const [horaAperturaInput, setHoraAperturaInput] = useState<string>(politicaInicialNorm.horaApertura);
+  const [horaCierreInput, setHoraCierreInput] = useState<string>(politicaInicialNorm.horaCierre);
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'err'; texto: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -168,27 +186,53 @@ export default function LocalCatalogShareCard({
       return;
     }
 
+    if (abonoPctInput < 0 || abonoPctInput > 100) {
+      setFeedback({
+        tipo: 'err',
+        texto: 'El porcentaje de abono debe estar entre 0% y 100%.',
+      });
+      return;
+    }
+
+    if (!esRangoHorarioOperativoValido(horaAperturaInput, horaCierreInput)) {
+      setFeedback({
+        tipo: 'err',
+        texto: 'La hora de entrada/devolución debe ser posterior a la hora de salida/entrega.',
+      });
+      return;
+    }
+
     startTransition(async () => {
       try {
         const { data, error } = await actions.portal.actualizarPerfilCatalogoLocal({
           slug: limpio,
           telefono: telefonoInput.trim() || undefined,
           direccion: direccionInput.trim() || undefined,
+          abonoMinimoPct: abonoPctInput,
+          horaApertura: horaAperturaInput,
+          horaCierre: horaCierreInput,
         });
 
         if (error || !data?.ok) {
           setFeedback({
             tipo: 'err',
-            texto: error?.message || 'No fue posible guardar el enlace.',
+            texto: error?.message || 'No fue posible guardar la configuración.',
           });
           return;
         }
 
         setLocal(data.local);
         setSlugInput(data.local.slug);
+        if (data.politicaOperativa) {
+          const polNorm = normalizarPoliticaOperativaLocal(data.politicaOperativa);
+          setPolitica(polNorm);
+          setAbonoPctInput(polNorm.abonoMinimoPct);
+          setHoraAperturaInput(polNorm.horaApertura);
+          setHoraCierreInput(polNorm.horaCierre);
+        }
         setFeedback({
           tipo: 'ok',
-          texto: '¡Enlace actualizado correctamente!',
+          texto: '¡Configuración del patio actualizada!',
         });
         setTimeout(() => {
           setModalAbierto(null);
@@ -244,6 +288,10 @@ export default function LocalCatalogShareCard({
                 <span aria-hidden="true">•</span>
                 <span className="font-mono tabular-nums shrink-0">
                   {unidadesCount} {unidadesCount === 1 ? 'unidad' : 'uds'}
+                </span>
+                <span aria-hidden="true" className="hidden sm:inline">•</span>
+                <span className="hidden sm:inline font-mono tabular-nums shrink-0">
+                  Abono {politica.abonoMinimoPct}% · {formatearHorarioOperativo(politica.horaApertura, politica.horaCierre)}
                 </span>
               </p>
             </div>
@@ -403,14 +451,14 @@ export default function LocalCatalogShareCard({
           }}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#111827]/60 backdrop-blur-md p-0 sm:p-4"
         >
-          <div className="w-full max-w-md rounded-t-[32px] sm:rounded-[32px] bg-white border border-white/20 p-5 sm:p-6 shadow-2xl space-y-4 safe-bottom dark:bg-[#1F2937] dark:border-white/10">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-[32px] sm:rounded-[32px] bg-white border border-white/20 p-5 sm:p-6 shadow-2xl space-y-4 safe-bottom dark:bg-[#1F2937] dark:border-white/10">
             <div className="w-10 h-1 bg-[#9CA3AF]/50 rounded-full mx-auto -mt-1 sm:hidden dark:bg-white/20" />
 
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-black text-[#111827] dark:text-[#EDEDED]">
                 {modalAbierto === 'qr'
                   ? 'Código QR de Mostrador'
-                  : 'Personalizar Enlace del Local'}
+                  : 'Personalizar Patio y Políticas'}
               </h3>
               <button
                 type="button"
@@ -523,6 +571,28 @@ export default function LocalCatalogShareCard({
                     onChange={(e) => setDireccionInput(e.target.value)}
                     placeholder="Av. El Poblado #10-45"
                     className="w-full rounded-2xl bg-[#EDEDED]/70 border border-[#9CA3AF]/45 px-3.5 min-h-[46px] text-base text-[#111827] focus:border-[#111827] dark:bg-[#111827] dark:border-white/15 dark:text-[#EDEDED] dark:focus:border-white dark:placeholder-[#9CA3AF]/60"
+                  />
+                </div>
+
+                <div className="border-t border-[#9CA3AF]/25 pt-3.5 dark:border-white/10">
+                  <FleetPolicyFields
+                    idPrefix="local-politica"
+                    compact
+                    abonoMinimoPct={abonoPctInput}
+                    horaApertura={horaAperturaInput}
+                    horaCierre={horaCierreInput}
+                    onChangeAbonoPct={(val) => {
+                      setFeedback(null);
+                      setAbonoPctInput(val);
+                    }}
+                    onChangeHoraApertura={(hora) => {
+                      setFeedback(null);
+                      setHoraAperturaInput(hora);
+                    }}
+                    onChangeHoraCierre={(hora) => {
+                      setFeedback(null);
+                      setHoraCierreInput(hora);
+                    }}
                   />
                 </div>
 

@@ -3,14 +3,17 @@ import { actions } from 'astro:actions';
 import { navigate } from 'astro:transitions/client';
 import { Select } from '@/components/ui/Select';
 import {
+  POLITICA_OPERATIVA_DEFECTO,
   calcularCotizacionPorFechas,
   encontrarPrimerRangoDisponible,
   esRangoDisponibleValido,
   expandirRangoAFechas,
   formatearResumenFechasSeleccionadas,
+  normalizarPoliticaOperativaLocal,
   sonFechasDisponiblesValidas,
   validarReglasRangoAlquiler,
   type BloqueNoDisponible,
+  type PoliticaOperativaLocal,
   type VehiculoItem,
 } from '@/lib/flota';
 import type { EstadoDocumentalVehiculo } from '@/lib/flota/disponibilidad';
@@ -55,6 +58,7 @@ export interface RentalWizardFlowProps {
   sedeNombre?: string | undefined;
   patioUbicacion?: UbicacionPatio | undefined;
   politicaDomicilio?: PoliticaDomicilioLocal | undefined;
+  politicaOperativa?: PoliticaOperativaLocal | undefined;
   mapboxPublicToken?: string | null | undefined;
 }
 
@@ -136,6 +140,7 @@ export default function RentalWizardFlow({
   sedeNombre,
   patioUbicacion,
   politicaDomicilio,
+  politicaOperativa,
   mapboxPublicToken = null,
 }: RentalWizardFlowProps) {
   const patioEfectivo: UbicacionPatio = useMemo(
@@ -154,6 +159,17 @@ export default function RentalWizardFlow({
     () => politicaDomicilio ?? { ...POLITICA_DOMICILIO_DEFECTO },
     [politicaDomicilio]
   );
+
+  const politicaOperativaEfectiva: PoliticaOperativaLocal = useMemo(
+    () =>
+      politicaOperativa
+        ? normalizarPoliticaOperativaLocal(politicaOperativa)
+        : { ...POLITICA_OPERATIVA_DEFECTO },
+    [politicaOperativa]
+  );
+
+  const abonoMinimoPct = politicaOperativaEfectiva.abonoMinimoPct;
+  const permiteAbonoParcial = abonoMinimoPct < 100;
 
   const [paso, setPaso] = useState<PasoWizard>(pasoInicial);
   const [bloques, setBloques] = useState<BloqueNoDisponible[]>(bloquesIniciales ?? []);
@@ -233,7 +249,9 @@ export default function RentalWizardFlow({
 
   const [aceptaLey1581, setAceptaLey1581] = useState(false);
 
-  const [modalidadPago, setModalidadPago] = useState<'ABONO_30' | 'TOTAL_100'>('ABONO_30');
+  const [modalidadPago, setModalidadPago] = useState<'ABONO_30' | 'TOTAL_100'>(() =>
+    permiteAbonoParcial ? 'ABONO_30' : 'TOTAL_100'
+  );
   const [metodoAbono, setMetodoAbono] = useState<'TRANSFERENCIA_PSE' | 'NEQUI_BREB' | 'CAJA_PATIO'>(
     'TRANSFERENCIA_PSE'
   );
@@ -281,9 +299,10 @@ export default function RentalWizardFlow({
       calcularCotizacionPorFechas(
         vehiculo,
         fechasSeleccionadas,
-        recargoDomicilioActivo
+        recargoDomicilioActivo,
+        abonoMinimoPct
       ),
-    [vehiculo, fechasSeleccionadas, recargoDomicilioActivo]
+    [vehiculo, fechasSeleccionadas, recargoDomicilioActivo, abonoMinimoPct]
   );
 
   const resumenFechasTexto = useMemo(
@@ -439,8 +458,11 @@ export default function RentalWizardFlow({
       return;
     }
 
+    const modalidadPagoEfectiva: 'ABONO_30' | 'TOTAL_100' = permiteAbonoParcial
+      ? modalidadPago
+      : 'TOTAL_100';
     const montoReportado =
-      modalidadPago === 'ABONO_30'
+      modalidadPagoEfectiva === 'ABONO_30'
         ? cotizacion.abonoMinimoReserva
         : cotizacion.totalAlquiler;
 
@@ -479,7 +501,7 @@ export default function RentalWizardFlow({
             : undefined,
         sedeNombre: sedeNombre || patioEfectivo.nombre,
         localId: localId || undefined,
-        modalidadPagoInicial: modalidadPago,
+        modalidadPagoInicial: modalidadPagoEfectiva,
         metodoAbonoInicial: metodoAbono,
         montoAbonoReportado: montoReportado,
         referenciaAbonoInicial: referenciaComprobante.trim() || undefined,
@@ -641,8 +663,11 @@ export default function RentalWizardFlow({
   }
 
   const pasoMetaActual = PASOS_META.find((p) => p.numero === paso) ?? PASOS_META[0]!;
+  const modalidadPagoEfectiva: 'ABONO_30' | 'TOTAL_100' = permiteAbonoParcial
+    ? modalidadPago
+    : 'TOTAL_100';
   const montoPasoFinal =
-    modalidadPago === 'ABONO_30'
+    modalidadPagoEfectiva === 'ABONO_30'
       ? cotizacion.abonoMinimoReserva
       : cotizacion.totalAlquiler;
 
@@ -865,6 +890,8 @@ export default function RentalWizardFlow({
               onChangeRango={manejarCambioRango}
               bloquesPrecalculados={bloques}
               excluirDiaSiguiente={false}
+              horaApertura={politicaOperativaEfectiva.horaApertura}
+              horaCierre={politicaOperativaEfectiva.horaCierre}
             />
           </div>
         )}
@@ -1154,15 +1181,6 @@ export default function RentalWizardFlow({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4B5563] dark:text-[#D1D5DB]">
-                    Cobertura y peritaje R2
-                  </span>
-                  <span className="font-semibold text-[#111827] dark:text-[#EDEDED] tabular-nums">
-                    {formatCop(cotizacion.coberturaPericial)}
-                  </span>
-                </div>
-
                 {entrega.modalidadEntrega === 'DOMICILIO_MEDELLIN' && (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[#4B5563] dark:text-[#D1D5DB]">
@@ -1215,29 +1233,31 @@ export default function RentalWizardFlow({
               </div>
 
               {/* Monto inicial */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  aria-pressed={modalidadPago === 'ABONO_30'}
-                  onClick={() => setModalidadPago('ABONO_30')}
-                  className={`fx-press min-h-[68px] rounded-[18px] p-3.5 text-left border transition-colors cursor-pointer ${modalidadPago === 'ABONO_30'
-                    ? 'bg-[#111827] text-white border-[#111827] dark:bg-[#EDEDED] dark:text-[#111827] dark:border-[#EDEDED]'
-                    : 'bg-[#EDEDED] text-[#111827] border-[#9CA3AF]/60 dark:bg-[#111827] dark:text-[#EDEDED] dark:border-white/15'
-                    }`}
-                >
-                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-85">
-                    Abono 30%
-                  </span>
-                  <p className="mt-0.5 font-display text-lg font-black tabular-nums">
-                    {formatCop(cotizacion.abonoMinimoReserva)}
-                  </p>
-                </button>
+              <div className={`grid gap-2.5 ${permiteAbonoParcial ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {permiteAbonoParcial && (
+                  <button
+                    type="button"
+                    aria-pressed={modalidadPagoEfectiva === 'ABONO_30'}
+                    onClick={() => setModalidadPago('ABONO_30')}
+                    className={`fx-press min-h-[68px] rounded-[18px] p-3.5 text-left border transition-colors cursor-pointer ${modalidadPagoEfectiva === 'ABONO_30'
+                      ? 'bg-[#111827] text-white border-[#111827] dark:bg-[#EDEDED] dark:text-[#111827] dark:border-[#EDEDED]'
+                      : 'bg-[#EDEDED] text-[#111827] border-[#9CA3AF]/60 dark:bg-[#111827] dark:text-[#EDEDED] dark:border-white/15'
+                      }`}
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider opacity-85">
+                      {abonoMinimoPct === 0 ? 'Sin abono (0%)' : `Abono ${abonoMinimoPct}%`}
+                    </span>
+                    <p className="mt-0.5 font-display text-lg font-black tabular-nums">
+                      {formatCop(cotizacion.abonoMinimoReserva)}
+                    </p>
+                  </button>
+                )}
 
                 <button
                   type="button"
-                  aria-pressed={modalidadPago === 'TOTAL_100'}
+                  aria-pressed={modalidadPagoEfectiva === 'TOTAL_100'}
                   onClick={() => setModalidadPago('TOTAL_100')}
-                  className={`fx-press min-h-[68px] rounded-[18px] p-3.5 text-left border transition-colors cursor-pointer ${modalidadPago === 'TOTAL_100'
+                  className={`fx-press min-h-[68px] rounded-[18px] p-3.5 text-left border transition-colors cursor-pointer ${modalidadPagoEfectiva === 'TOTAL_100'
                     ? 'bg-[#111827] text-white border-[#111827] dark:bg-[#EDEDED] dark:text-[#111827] dark:border-[#EDEDED]'
                     : 'bg-[#EDEDED] text-[#111827] border-[#9CA3AF]/60 dark:bg-[#111827] dark:text-[#EDEDED] dark:border-white/15'
                     }`}
@@ -1351,8 +1371,10 @@ export default function RentalWizardFlow({
               <div className="min-w-0">
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-[#4B5563] dark:text-[#D1D5DB] truncate">
                   {paso === 5
-                    ? modalidadPago === 'ABONO_30'
-                      ? 'Abono inicial (30%)'
+                    ? modalidadPagoEfectiva === 'ABONO_30'
+                      ? abonoMinimoPct === 0
+                        ? 'Sin abono inicial (0%)'
+                        : `Abono inicial (${abonoMinimoPct}%)`
                       : 'Pago completo (100%)'
                     : `Paso ${paso} de 5 · ${pasoMetaActual.subtitulo}`}
                 </span>

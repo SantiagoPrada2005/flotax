@@ -4,11 +4,13 @@ import { navigate } from 'astro:transitions/client';
 import { Select } from '@/components/ui/Select';
 import {
   ENCABEZADOS_SEMANA_EDITORIAL,
+  POLITICA_OPERATIVA_DEFECTO,
   actualizarRangoFiltroReservasPorToque,
   calcularDiasInclusivos,
   construirCalendarioSuizoReservas,
   formatearFechaCorta,
   formatearRangoReservaHumano,
+  normalizarAbonoMinimoPct,
   obtenerInfoDiaFechaISO,
   sumarDiasISO,
   type CeldaCalendarioSuizo,
@@ -24,6 +26,7 @@ export interface MisReservasHubProps {
   initialReservas?: ReservaClienteItem[] | undefined;
   vehiculosDisponibles?: { id: string; marca: string; modelo: string; anio: number; placa: string; precioDia: number; imagenUrl: string }[] | undefined;
   cuentasFinancieras?: Array<{ id: string; nombre: string; tipo: string }> | undefined;
+  abonoMinimoPct?: number | undefined;
 }
 
 type FiltroEstadoAdmin =
@@ -61,9 +64,11 @@ export default function MisReservasHub({
   initialReservas,
   vehiculosDisponibles,
   cuentasFinancieras,
+  abonoMinimoPct = POLITICA_OPERATIVA_DEFECTO.abonoMinimoPct,
 }: MisReservasHubProps) {
   const esAdmin = modo === 'admin';
   const catalogoVehiculos = vehiculosDisponibles ?? [];
+  const abonoMinimoPctEfectivo = normalizarAbonoMinimoPct(abonoMinimoPct);
 
   const [reservas, setReservas] = useState<ReservaClienteItem[]>(
     () => initialReservas ?? []
@@ -97,7 +102,7 @@ export default function MisReservasHub({
   const [formEstadoInicial, setFormEstadoInicial] = useState<
     'CONFIRMADA' | 'PENDIENTE'
   >('CONFIRMADA');
-  const [formPorcentajeAbono, setFormPorcentajeAbono] = useState<30 | 100>(100);
+  const [formPorcentajeAbono, setFormPorcentajeAbono] = useState<number>(100);
   const [cuentaPagoId, setCuentaPagoId] = useState<string>(
     cuentasFinancieras?.[0]?.id ?? ''
   );
@@ -268,7 +273,7 @@ export default function MisReservasHub({
     const dias = calcularDiasInclusivos(inicio, fin);
     const precioDia = veh?.precioDia ?? 0;
     const subtotal = dias * precioDia;
-    const total = subtotal + Math.round(subtotal * 0.08);
+    const total = subtotal;
     return { vehiculo: veh, dias, total };
   }, [catalogoVehiculos, formVehiculoId, formFechaInicio, formFechaFin]);
 
@@ -470,12 +475,16 @@ export default function MisReservasHub({
 
     try {
       const subtotalTarifa = cotizacionRapidaPatio.dias * vehiculoCotizado.precioDia;
-      const coberturaPericial = Math.round(subtotalTarifa * 0.08);
+      const coberturaPericial = 0;
       const totalCotizado = cotizacionRapidaPatio.total;
+      const porcentajeAplicado =
+        abonoMinimoPctEfectivo >= 100 || formPorcentajeAbono === 100
+          ? 100
+          : abonoMinimoPctEfectivo;
       const montoAbono =
-        formPorcentajeAbono === 100
+        porcentajeAplicado === 100
           ? totalCotizado
-          : Math.round(totalCotizado * 0.3);
+          : Math.round(totalCotizado * (porcentajeAplicado / 100));
 
       const pagoConfirmado =
         formEstadoInicial === 'CONFIRMADA' && montoAbono > 0
@@ -498,7 +507,7 @@ export default function MisReservasHub({
         totalCotizado,
         modalidadEntrega: formModalidad,
         sedeNombre: 'Patio Principal',
-        modalidadPagoInicial: formPorcentajeAbono === 100 ? 'TOTAL_100' : 'ABONO_30',
+        modalidadPagoInicial: porcentajeAplicado === 100 ? 'TOTAL_100' : 'ABONO_30',
         metodoAbonoInicial: 'CAJA_PATIO',
         montoAbonoReportado: montoAbono,
         contactoNombre: formNombre.trim(),
@@ -1395,18 +1404,24 @@ export default function MisReservasHub({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setFormPorcentajeAbono((prev) => (prev === 100 ? 30 : 100))
-                  }
-                  className="min-h-[44px] rounded-[16px] bg-[#EDEDED]/80 dark:bg-[#111827] px-3 py-2 text-left cursor-pointer border border-[#9CA3AF]/30 dark:border-white/15"
+                  disabled={abonoMinimoPctEfectivo >= 100}
+                  onClick={() => {
+                    if (abonoMinimoPctEfectivo >= 100) return;
+                    setFormPorcentajeAbono((prev) =>
+                      prev === 100 ? abonoMinimoPctEfectivo : 100
+                    );
+                  }}
+                  className="min-h-[44px] rounded-[16px] bg-[#EDEDED]/80 dark:bg-[#111827] px-3 py-2 text-left cursor-pointer border border-[#9CA3AF]/30 dark:border-white/15 disabled:cursor-default disabled:opacity-80"
                 >
                   <span className="block text-[10px] font-medium text-[#4B5563] dark:text-[#9CA3AF]">
                     Recaudo en mostrador
                   </span>
                   <span className="font-display text-xs font-extrabold text-[#111827] dark:text-[#EDEDED]">
-                    {formPorcentajeAbono === 100
+                    {abonoMinimoPctEfectivo >= 100 || formPorcentajeAbono === 100
                       ? '100% Cancelado'
-                      : 'Abono 30%'}
+                      : abonoMinimoPctEfectivo === 0
+                        ? 'Sin abono (0%)'
+                        : `Abono ${abonoMinimoPctEfectivo}%`}
                   </span>
                 </button>
               </div>
@@ -1452,7 +1467,8 @@ export default function MisReservasHub({
               <div className="flex items-center justify-between rounded-[18px] bg-[#EDEDED] dark:bg-[#111827] dark:border dark:border-white/15 px-4 py-3">
                 <div>
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-[#4B5563] dark:text-[#9CA3AF]">
-                    Total ({cotizacionRapidaPatio.dias} días · Incluye R2)
+                    Total ({cotizacionRapidaPatio.dias}{' '}
+                    {cotizacionRapidaPatio.dias === 1 ? 'día' : 'días'})
                   </span>
                   <span className="font-display text-base font-black text-[#111827] dark:text-[#EDEDED] tabular-nums">
                     {formatCop(cotizacionRapidaPatio.total)}

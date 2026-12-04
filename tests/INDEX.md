@@ -23,6 +23,7 @@
 | [`metricas_reales_local.test.ts`](./metricas_reales_local.test.ts) | Test Suite | Validación de cálculo de indicadores operacionales por local | `node:test`, `src/lib/metricas` |
 | [`page-transitions.test.ts`](./page-transitions.test.ts) | Test Suite | Validación de contratos de View Transitions y navegación SPA | `node:test` |
 | [`placa-formato.test.ts`](./placa-formato.test.ts) | Test Suite | - | - |
+| [`politicas_operativas_local.test.ts`](./politicas_operativas_local.test.ts) | Test Suite | Validación de cotizaciones sin cobertura R2, porcentaje de abono personalizable, horarios de salida/entrada y Waybill | `node:test`, `src/lib/flota/politicas-local.ts`, `src/lib/flota/disponibilidad.ts` |
 | [`portal_modo_persistencia.test.ts`](./portal_modo_persistencia.test.ts) | Test Suite | Validación de resolución y persistencia del modo portal (Cliente/Admin) | `node:test`, `src/lib/auth/portal-modo.ts` |
 | [`pwa_cache_policy.test.ts`](./pwa_cache_policy.test.ts) | Test Suite | Matriz de `Cache-Control`/`Vary` por ruta y comportamiento de `aplicarPoliticaCacheHtml` | `node:test`, `src/lib/pwa/cache-policy.ts` |
 | [`rbac_permisos_alquiler.test.ts`](./rbac_permisos_alquiler.test.ts) | Test Suite | Validación de matriz RBAC, capacidades operativas y permisos según rol | `node:test`, `src/lib/auth/capacidades-alquiler.ts` |

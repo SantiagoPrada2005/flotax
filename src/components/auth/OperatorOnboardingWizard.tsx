@@ -3,9 +3,11 @@ import { actions } from 'astro:actions';
 import { navigate } from 'astro:transitions/client';
 import {
   Briefcase,
+  ChevronLeft,
   ChevronRight,
   MapPin,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
 } from 'lucide-react';
 import { LocationSelectionFlow } from './LocationSelectionFlow';
@@ -14,7 +16,12 @@ import {
   CameraPermissionStep,
   type CameraPermissionState,
 } from './CameraPermissionStep';
+import FleetPolicyFields from '@/components/flota/FleetPolicyFields';
 import { formatearUbicacionOperativa } from '@/lib/geo/colombia';
+import {
+  POLITICA_OPERATIVA_DEFECTO,
+  esRangoHorarioOperativoValido,
+} from '@/lib/flota/politicas-local';
 
 export interface OperatorOnboardingWizardProps {
   nombreOperador: string;
@@ -29,7 +36,7 @@ export default function OperatorOnboardingWizard({
   rolOperador: initialRolOperador,
   modoInicial = 'induccion',
 }: OperatorOnboardingWizardProps) {
-  const [pasoActual, setPasoActual] = useState<1 | 2 | 3>(1);
+  const [pasoActual, setPasoActual] = useState<1 | 2 | 3 | 4>(1);
   const [cameraState, setCameraState] = useState<CameraPermissionState>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -39,9 +46,21 @@ export default function OperatorOnboardingWizard({
   const [departamentoPatio, setDepartamentoPatio] = useState('');
   const [ciudadPatio, setCiudadPatio] = useState('');
   const [telefonoPatio, setTelefonoPatio] = useState('');
+  const [abonoMinimoPct, setAbonoMinimoPct] = useState<number>(
+    POLITICA_OPERATIVA_DEFECTO.abonoMinimoPct
+  );
+  const [horaApertura, setHoraApertura] = useState<string>(
+    POLITICA_OPERATIVA_DEFECTO.horaApertura
+  );
+  const [horaCierre, setHoraCierre] = useState<string>(
+    POLITICA_OPERATIVA_DEFECTO.horaCierre
+  );
   const [mostrandoFlujoUbicacion, setMostrandoFlujoUbicacion] = useState(false);
 
   const esModoCrear = modoInicial === 'crear';
+  const totalPasos = esModoCrear ? 4 : 3;
+  const pasoTutorial: 2 | 3 = esModoCrear ? 3 : 2;
+  const pasoCamara: 3 | 4 = esModoCrear ? 4 : 3;
   const nombreLocal = esModoCrear ? (nombrePatio.trim() || 'Mi Patio de Alquiler') : initialNombreLocal;
   const rolOperador = esModoCrear ? 'DUEÑO' : initialRolOperador;
   const ubicacionFormateada =
@@ -92,6 +111,20 @@ export default function OperatorOnboardingWizard({
     setPasoActual(2);
   };
 
+  const handlePasoPoliticasSiguiente = (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (abonoMinimoPct < 0 || abonoMinimoPct > 100) {
+      setErrorMsg('El porcentaje de abono debe estar entre 0% y 100%.');
+      return;
+    }
+    if (!esRangoHorarioOperativoValido(horaApertura, horaCierre)) {
+      setErrorMsg('La hora de entrada/devolución debe ser posterior a la hora de salida/entrega.');
+      return;
+    }
+    setErrorMsg(null);
+    setPasoActual(3);
+  };
+
   const handleFinalizar = () => {
     setErrorMsg(null);
     startTransition(async () => {
@@ -101,6 +134,9 @@ export default function OperatorOnboardingWizard({
             nombre: nombrePatio.trim(),
             ciudad: formatearUbicacionOperativa(ciudadPatio, departamentoPatio),
             telefono: telefonoPatio.trim() || undefined,
+            abonoMinimoPct,
+            horaApertura,
+            horaCierre,
           });
 
           if (result.error) {
@@ -132,10 +168,10 @@ export default function OperatorOnboardingWizard({
   return (
     <div className="mx-auto w-full max-w-lg px-4 py-6 sm:py-10">
       {/* Indicador de Pasos Móvil (oculto en el tutorial interactivo para evitar doble indicador) */}
-      {pasoActual !== 2 && (
+      {pasoActual !== pasoTutorial && (
         <div className="mb-6 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            {[1, 2, 3].map((step) => (
+            {Array.from({ length: totalPasos }, (_, idx) => idx + 1).map((step) => (
               <div
                 key={step}
                 className={`h-1.5 rounded-full transition-colors duration-200 ${
@@ -149,7 +185,7 @@ export default function OperatorOnboardingWizard({
             ))}
           </div>
           <span className="font-mono text-xs font-semibold uppercase tracking-wide text-[var(--fx-text-secondary)]">
-            Paso {pasoActual} de 3
+            Paso {pasoActual} de {totalPasos}
           </span>
         </div>
       )}
@@ -311,23 +347,90 @@ export default function OperatorOnboardingWizard({
           </form>
         )}
 
-        {/* PASO 2: Tutorial Interactivo "Dos entornos, una sola cuenta" */}
-        {pasoActual === 2 && (
+        {/* PASO 2 (solo creación): Políticas de abono y horario de la flota */}
+        {esModoCrear && pasoActual === 2 && (
+          <form onSubmit={handlePasoPoliticasSiguiente} className="space-y-6">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111827] text-[#EDEDED] dark:border dark:border-white/15 dark:bg-[#1F2937]">
+              <SlidersHorizontal className="h-6 w-6 stroke-[1.75]" aria-hidden="true" />
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--fx-border-subtle)] bg-[var(--fx-bg-surface-subtle)] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--fx-text-primary)] dark:bg-white/6">
+                <span>Reglas de {nombreLocal}</span>
+              </span>
+              <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--fx-text-primary)] sm:text-3xl">
+                Políticas de reserva
+              </h2>
+              <p className="text-sm leading-relaxed text-[var(--fx-text-secondary)]">
+                Define el abono inicial que solicitas y el horario en el que entregas y recibes tus vehículos. Podrás ajustarlo luego desde tu panel.
+              </p>
+            </div>
+
+            <FleetPolicyFields
+              idPrefix="onboarding-politica"
+              abonoMinimoPct={abonoMinimoPct}
+              horaApertura={horaApertura}
+              horaCierre={horaCierre}
+              onChangeAbonoPct={(val) => {
+                setErrorMsg(null);
+                setAbonoMinimoPct(val);
+              }}
+              onChangeHoraApertura={(hora) => {
+                setErrorMsg(null);
+                setHoraApertura(hora);
+              }}
+              onChangeHoraCierre={(hora) => {
+                setErrorMsg(null);
+                setHoraCierre(hora);
+              }}
+            />
+
+            {errorMsg && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700 dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-300">
+                {errorMsg}
+              </div>
+            )}
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setPasoActual(1);
+                }}
+                className="fx-press flex min-h-[52px] items-center justify-center gap-1.5 rounded-2xl border border-[var(--fx-border-subtle)] bg-[var(--fx-bg-surface-subtle)] px-4 py-3.5 text-sm font-bold text-[var(--fx-text-primary)] cursor-pointer dark:border-white/15 dark:bg-[#1F2937]"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Atrás</span>
+              </button>
+              <button
+                type="submit"
+                className="fx-press fx-btn-primary flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl py-4 text-base font-bold shadow-sm cursor-pointer"
+              >
+                <span>Continuar</span>
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* TUTORIAL INTERACTIVO: "Dos entornos, una sola cuenta" */}
+        {pasoActual === pasoTutorial && (
           <TwoEnvironmentsTutorial
-            onBackToStep1={() => setPasoActual(1)}
-            onComplete={() => setPasoActual(3)}
+            onBackToStep1={() => setPasoActual(esModoCrear ? 2 : 1)}
+            onComplete={() => setPasoActual(pasoCamara)}
           />
         )}
 
-        {/* PASO 3: Permisos de Cámara */}
-        {pasoActual === 3 && (
+        {/* PERMISOS DE CÁMARA */}
+        {pasoActual === pasoCamara && (
           <CameraPermissionStep
             cameraState={cameraState}
             isPending={isPending}
             esModoCrear={esModoCrear}
             errorMsg={errorMsg}
             onRequestCamera={handleProbarCamara}
-            onBack={() => setPasoActual(2)}
+            onBack={() => setPasoActual(pasoTutorial)}
             onFinish={handleFinalizar}
           />
         )}

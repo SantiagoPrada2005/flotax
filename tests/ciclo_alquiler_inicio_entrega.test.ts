@@ -194,8 +194,8 @@ describe('Ciclo de Alquiler - Inicio, Vinculación OTP, Confirmación y Entrega 
 
     assert.ok(resWeb.tokenAccesoPublico, 'Debe emitir tokenAccesoPublico para reserva sin sesión');
     assert.equal(resWeb.reserva.estado, 'PENDIENTE', 'Reserva web inicia en PENDIENTE');
-    // 3 días * 180.000 = 540.000 subtotal. Cobertura 10% = 54.000. Total = 594.000
-    assert.equal(resWeb.reserva.totalAlquiler, 594_000, 'Debe recalcular totalCotizado en el servidor ignorando manipulación');
+    // 3 días * 180.000 = 540.000 subtotal. Sin cobro adicional de cobertura R2 -> Total = 540.000
+    assert.equal(resWeb.reserva.totalAlquiler, 540_000, 'Debe recalcular totalCotizado en el servidor ignorando manipulación');
     assert.equal(resWeb.advertenciasDocumentales.cliente.faltaDocumentoIdentidad, true, 'Debe detectar falta de documento de identidad');
     assert.equal(resWeb.advertenciasDocumentales.cliente.faltaLicencia, true, 'Debe detectar falta de licencia de conducción');
 

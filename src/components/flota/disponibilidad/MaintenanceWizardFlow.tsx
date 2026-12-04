@@ -20,6 +20,8 @@ export interface MaintenanceWizardFlowProps {
   bloques?: BloqueNoDisponible[] | undefined;
   fechaInicioInicial?: string | null | undefined;
   fechaFinInicial?: string | null | undefined;
+  horaApertura?: string | undefined;
+  horaCierre?: string | undefined;
   onCancel: () => void;
   onSuccess: (
     orden: MantenimientoVehiculoSelect,
@@ -139,6 +141,8 @@ export default function MaintenanceWizardFlow({
   bloques = [],
   fechaInicioInicial,
   fechaFinInicial,
+  horaApertura,
+  horaCierre,
   onCancel,
   onSuccess,
 }: MaintenanceWizardFlowProps) {
@@ -565,6 +569,8 @@ export default function MaintenanceWizardFlow({
                         setErrorMsg(null);
                       }}
                       bloquesPrecalculados={bloques}
+                      horaApertura={horaApertura}
+                      horaCierre={horaCierre}
                     />
                   </div>
 

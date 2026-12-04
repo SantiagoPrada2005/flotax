@@ -160,8 +160,10 @@ Políticas operativas, tarifarias, recargos de mora y datos jurídicos del arren
 |-------|------|---------------|-------------|
 | `id` | TEXT | PRIMARY KEY | Identificador único de la política. |
 | `local_id` | TEXT | NOT NULL, UNIQUE, FK `locales_alquiler.id` (CASCADE) | Local propietario. |
-| `abono_minimo_pct` | INTEGER | NOT NULL, DEFAULT 30 | Porcentaje mínimo de anticipo para reservar (ej. 30%). |
-| `cobertura_pericial_pct` | INTEGER | NOT NULL, DEFAULT 8 | Porcentaje de cobertura e inspección R2 (ej. 8%). |
+| `abono_minimo_pct` | INTEGER | NOT NULL, DEFAULT 30 | Porcentaje mínimo de anticipo configurable por cada flota para reservar (0%–100%, ej. 30% o 50%). |
+| `cobertura_pericial_pct` | INTEGER | NOT NULL, DEFAULT 0 | Campo legado de cobertura e inspección R2 (desactivado en 0% para nuevas reservas; se conserva por compatibilidad histórica). |
+| `hora_apertura` | TEXT | NOT NULL, DEFAULT '09:00' | Hora estándar de salida/entrega de vehículos en formato 24h (`HH:MM`) definida por el administrador de flota. |
+| `hora_cierre` | TEXT | NOT NULL, DEFAULT '18:00' | Hora estándar de entrada/devolución de vehículos en formato 24h (`HH:MM`) definida por el administrador de flota. |
 | `recargo_mora_diaria_pct` | INTEGER | NOT NULL, DEFAULT 200 | Sanción por mora diaria según Cláusula 3 (ej. 200%). |
 | `recargo_admin_fotomulta_pct` | INTEGER | NOT NULL, DEFAULT 30 | Recargo administrativo por gestión de comparendos (Cláusula 6). |
 | `domicilio_habilitado` | INTEGER (boolean) | NOT NULL, DEFAULT true | Habilita o deshabilita la opción de entrega a domicilio para la sede. |
@@ -965,6 +967,8 @@ erDiagram
         string local_id FK, UK
         integer abono_minimo_pct
         integer cobertura_pericial_pct
+        string hora_apertura
+        string hora_cierre
         integer recargo_mora_diaria_pct
         integer recargo_admin_fotomulta_pct
         boolean domicilio_habilitado

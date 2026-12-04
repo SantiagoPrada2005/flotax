@@ -19,6 +19,7 @@
 | [`CatalogSearchTrigger.tsx`](./CatalogSearchTrigger.tsx) | Isla React 19: Disparador de Búsqueda | `CatalogSearchTrigger` | `react` |
 | [`FleetCatalogList.tsx`](./FleetCatalogList.tsx) | Isla React 19: Catálogo con filtro de marcas y grid PC | Componente `<FleetCatalogList ... />` | [`BrandFilterBar.tsx`](./BrandFilterBar.tsx), [`VehicleCatalogCard.tsx`](./VehicleCatalogCard.tsx) |
 | [`FleetInventoryManager.tsx`](./FleetInventoryManager.tsx) | Isla React 19: Gestor de Inventario en Patio con Filtros Progresivos | `FleetInventoryManager`, `FleetInventoryManagerProps` | `astro:actions`, `@/lib/flota/types` |
+| [`FleetPolicyFields.tsx`](./FleetPolicyFields.tsx) | Componente React 19: Campos Reutilizables de Porcentaje de Abono y Horario Operativo | `FleetPolicyFields`, `FleetPolicyFieldsProps` | `lucide-react`, `@/lib/flota/politicas-local` |
 | [`LocalCatalogShareCard.tsx`](./LocalCatalogShareCard.tsx) | Isla React 19: Enlace del Catálogo del Local con Progressive Disclosure (3 niveles) | `LocalCatalogShareCard`, `LocalCatalogShareCardProps` | `astro:actions`, `@/lib/flota/locales-captacion` |
 | [`LocalCatalogShowcase.tsx`](./LocalCatalogShowcase.tsx) | Isla React 19: Catálogo Exclusivo del Local (Pantallas 1 y 2 iOS Editorial Bento + Hero Spotlight) | `LocalCatalogShowcase`, `FiltroCategoriaCircular`, `coincideCategoriaShowcase` | `@/lib/flota/types`, `@/lib/flota/locales-captacion` |
 | [`VehicleCatalogCard.tsx`](./VehicleCatalogCard.tsx) | Isla React 19: Tarjeta de Catálogo | `VehicleCatalogCard` | `@/lib/flota/types` |

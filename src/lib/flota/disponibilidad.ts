@@ -8,6 +8,10 @@ import {
   esCategoriaExentaDocumentosLegales,
   evaluarResumenDocumentalVehiculo,
 } from '@/lib/documentos-vehiculo';
+import {
+  POLITICA_OPERATIVA_DEFECTO,
+  normalizarAbonoMinimoPct,
+} from './politicas-local';
 import type {
   BloqueNoDisponible,
   CotizacionAlquiler,
@@ -737,17 +741,20 @@ export function sonFechasDisponiblesValidas(
 export function calcularCotizacionPorFechas(
   vehiculo: VehiculoItem,
   fechas: readonly string[],
-  recargoDomicilio: number = 0
+  recargoDomicilio: number = 0,
+  abonoMinimoPct: number = POLITICA_OPERATIVA_DEFECTO.abonoMinimoPct
 ): CotizacionAlquiler {
   const normalizadas = normalizarFechasSeleccionadas(fechas);
   const diasAlquiler = normalizadas.length;
   const fechaInicio = normalizadas[0] ?? '';
   const fechaFin = normalizadas[normalizadas.length - 1] ?? fechaInicio;
   const subtotalTarifa = diasAlquiler * vehiculo.precioDia;
-  const coberturaPericial = diasAlquiler > 0 ? Math.round(subtotalTarifa * 0.08) : 0;
+  const coberturaPericial = 0;
   const recargoSeguro = diasAlquiler > 0 ? Math.max(0, Math.round(recargoDomicilio)) : 0;
-  const totalAlquiler = subtotalTarifa + coberturaPericial + recargoSeguro;
-  const abonoMinimoReserva = diasAlquiler > 0 ? Math.round(totalAlquiler * 0.3) : 0;
+  const totalAlquiler = subtotalTarifa + recargoSeguro;
+  const pctAbono = normalizarAbonoMinimoPct(abonoMinimoPct);
+  const abonoMinimoReserva =
+    diasAlquiler > 0 ? Math.round(totalAlquiler * (pctAbono / 100)) : 0;
 
   return {
     vehiculoId: vehiculo.id,
@@ -772,14 +779,16 @@ export function calcularCotizacionAlquiler(
   vehiculo: VehiculoItem,
   fechaInicio: string,
   fechaFin: string,
-  recargoDomicilio: number = 0
+  recargoDomicilio: number = 0,
+  abonoMinimoPct: number = POLITICA_OPERATIVA_DEFECTO.abonoMinimoPct
 ): CotizacionAlquiler {
   const diasAlquiler = calcularDiasInclusivos(fechaInicio, fechaFin);
   const subtotalTarifa = diasAlquiler * vehiculo.precioDia;
-  const coberturaPericial = Math.round(subtotalTarifa * 0.08);
+  const coberturaPericial = 0;
   const recargoSeguro = Math.max(0, Math.round(recargoDomicilio));
-  const totalAlquiler = subtotalTarifa + coberturaPericial + recargoSeguro;
-  const abonoMinimoReserva = Math.round(totalAlquiler * 0.3);
+  const totalAlquiler = subtotalTarifa + recargoSeguro;
+  const pctAbono = normalizarAbonoMinimoPct(abonoMinimoPct);
+  const abonoMinimoReserva = Math.round(totalAlquiler * (pctAbono / 100));
 
   return {
     vehiculoId: vehiculo.id,
