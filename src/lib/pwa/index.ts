@@ -33,6 +33,7 @@ export {
   initIntentPrefetch,
   invalidarCacheNavegacionMemoria,
   tieneSnapshotFresco,
+  tienePrefetchEnVuelo,
 } from './navigation-cache';
 
 export {

@@ -23,7 +23,13 @@ import {
   PATIO_COORDENADAS_DEFECTO,
   POLITICA_DOMICILIO_DEFECTO,
 } from '../src/lib/ubicacion/index.ts';
-import { rutasCalientes } from '../src/lib/pwa/navigation-cache.ts';
+import {
+  rutasCalientes,
+  prefetchHtml,
+  tieneSnapshotFresco,
+  tienePrefetchEnVuelo,
+  invalidarCacheNavegacionMemoria,
+} from '../src/lib/pwa/navigation-cache.ts';
 
 function crearMockKvConConteo() {
   const store = new Map<string, string>();
@@ -256,11 +262,94 @@ describe('Optimizaciones de servidor, KV y prefetch (Fases 1-3)', () => {
     assert.equal(store.get(`flotax:mapbox:geocode:${new Date().toISOString().slice(0, 10)}`), '2');
   });
 
-  test('rutasCalientes elimina calentamiento automático en /admin y acota cliente a /catalogo', () => {
-    assert.deepEqual(rutasCalientes('/admin', true), []);
-    assert.deepEqual(rutasCalientes('/admin/flota', true), []);
-    assert.deepEqual(rutasCalientes('/reservas', true), ['/catalogo']);
-    assert.deepEqual(rutasCalientes('/catalogo', true), []);
+  test('rutasCalientes prioriza rutas escalonadas en /admin y cliente excluyendo la ruta actual', () => {
+    assert.deepEqual(rutasCalientes('/admin', true), [
+      '/admin/reservas',
+      '/admin/flota',
+      '/admin/caja',
+      '/admin/metricas',
+    ]);
+    assert.deepEqual(rutasCalientes('/admin/reservas', true), [
+      '/admin/flota',
+      '/admin/caja',
+      '/admin/metricas',
+      '/admin',
+    ]);
+    assert.deepEqual(rutasCalientes('/catalogo', true), ['/reservas', '/perfil']);
+    assert.deepEqual(rutasCalientes('/reservas', true), ['/catalogo', '/perfil']);
     assert.deepEqual(rutasCalientes('/', false), ['/catalogo']);
+  });
+
+  test('prefetchHtml deduplica peticiones en vuelo y guarda snapshot fresco en memoria', async () => {
+    const prevWindow = (globalThis as Record<string, unknown>).window;
+    const prevDocument = (globalThis as Record<string, unknown>).document;
+    const prevFetch = globalThis.fetch;
+
+    let llamadasFetch = 0;
+    let resolverFetch!: (resp: Response) => void;
+
+    const fakeHead = {
+      querySelector: () => null,
+      appendChild: () => undefined,
+    };
+
+    (globalThis as Record<string, unknown>).window = {
+      location: {
+        origin: 'https://flotax.innovaweb.pro',
+        pathname: '/admin',
+        search: '',
+      },
+    };
+    (globalThis as Record<string, unknown>).document = {
+      cookie: 'flotax_rev=rev-test-1',
+      documentElement: {
+        dataset: { autenticado: 'true', portalModo: 'ADMIN' },
+      },
+      head: fakeHead,
+    };
+    globalThis.fetch = (() => {
+      llamadasFetch += 1;
+      return new Promise<Response>((resolve) => {
+        resolverFetch = resolve;
+      });
+    }) as typeof fetch;
+
+    try {
+      invalidarCacheNavegacionMemoria();
+      const p1 = prefetchHtml('/admin/reservas');
+      const p2 = prefetchHtml('/admin/reservas');
+
+      assert.equal(llamadasFetch, 1);
+      assert.equal(tienePrefetchEnVuelo('/admin/reservas'), true);
+      assert.equal(tieneSnapshotFresco('/admin/reservas'), false);
+
+      resolverFetch(
+        new Response('<html><head></head><body>OK</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        })
+      );
+
+      await Promise.all([p1, p2]);
+      assert.equal(tienePrefetchEnVuelo('/admin/reservas'), false);
+      assert.equal(tieneSnapshotFresco('/admin/reservas'), true);
+
+      // Una tercera llamada con snapshot fresco no vuelve a golpear red
+      await prefetchHtml('/admin/reservas');
+      assert.equal(llamadasFetch, 1);
+    } finally {
+      invalidarCacheNavegacionMemoria();
+      if (prevWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        (globalThis as Record<string, unknown>).window = prevWindow;
+      }
+      if (prevDocument === undefined) {
+        delete (globalThis as Record<string, unknown>).document;
+      } else {
+        (globalThis as Record<string, unknown>).document = prevDocument;
+      }
+      globalThis.fetch = prevFetch;
+    }
   });
 });

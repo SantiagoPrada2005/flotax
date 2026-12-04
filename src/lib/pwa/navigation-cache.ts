@@ -18,9 +18,11 @@ import {
 } from './memory-nav-store';
 import { COOKIE_REVISION_NAVEGACION } from './revision';
 
-const INTERVALO_MINIMO_MS = 20_000;
-const MAX_CONCURRENTES = 2;
-const MAX_RUTAS_POR_CALENTAMIENTO = 1;
+const INTERVALO_MINIMO_MS = 30_000;
+const MAX_CONCURRENTES = 1;
+const MAX_RUTAS_POR_CALENTAMIENTO = 4;
+const RETRASO_INICIAL_CALENTAMIENTO_MS = 900;
+const PAUSA_ENTRE_RUTAS_MS = 750;
 const MAX_MODULOS_PRECARGADOS = 24;
 const DEBOUNCE_HOVER_PREFETCH_MS = 65;
 
@@ -31,6 +33,10 @@ const enVueloPorClave = new Map<string, Promise<void>>();
 const cola: string[] = [];
 const modulosPrecargados = new Set<string>();
 let enVuelo = 0;
+let generacionCola = 0;
+let timerInicioCola: number | undefined;
+let timerSiguienteCola: number | undefined;
+let visibilityListenerRegistrado = false;
 let instantCacheInicializado = false;
 let intentPrefetchInicializado = false;
 let parserCompartido: DOMParser | undefined;
@@ -59,7 +65,18 @@ interface AstroPreparationEventLike {
   preventDefault(): void;
 }
 
-const RUTAS_CLIENTE_PASIVAS: readonly string[] = ['/catalogo'];
+const RUTAS_ADMIN_ESCALONADAS: readonly string[] = [
+  '/admin/reservas',
+  '/admin/flota',
+  '/admin/caja',
+  '/admin/metricas',
+  '/admin',
+];
+const RUTAS_CLIENTE_ESCALONADAS: readonly string[] = [
+  '/catalogo',
+  '/reservas',
+  '/perfil',
+];
 const RUTAS_VISITANTE: readonly string[] = ['/catalogo'];
 
 function normalizarPathname(pathname: string): string {
@@ -191,12 +208,59 @@ function isPreparationEvent(
   );
 }
 
+function pausarColaCalentamiento(): void {
+  generacionCola += 1;
+  if (typeof window !== 'undefined') {
+    if (timerInicioCola !== undefined) {
+      window.clearTimeout(timerInicioCola);
+      timerInicioCola = undefined;
+    }
+    if (timerSiguienteCola !== undefined) {
+      window.clearTimeout(timerSiguienteCola);
+      timerSiguienteCola = undefined;
+    }
+  }
+  cola.length = 0;
+  enProceso.clear();
+}
+
+function asegurarListenerVisibilidadCola(): void {
+  if (typeof document === 'undefined' || visibilityListenerRegistrado) {
+    return;
+  }
+  visibilityListenerRegistrado = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') {
+      pausarColaCalentamiento();
+    }
+  });
+}
+
 /**
  * Invalida la caché de navegación en memoria RAM y reinicia el throttle de calentamiento.
  */
 export function invalidarCacheNavegacionMemoria(): void {
+  pausarColaCalentamiento();
   almacenMemoria.limpiar();
   ultimoCalentamiento.clear();
+}
+
+/**
+ * Devuelve `true` si la ruta cuenta actualmente con un prefetch en vuelo en red.
+ */
+export function tienePrefetchEnVuelo(url: string): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    const destino = new URL(url, window.location.origin);
+    if (destino.origin !== window.location.origin) {
+      return false;
+    }
+    return enVueloPorClave.has(destino.pathname + destino.search);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -225,9 +289,8 @@ export function tieneSnapshotFresco(url: string): boolean {
 }
 
 /**
- * Devuelve las rutas que conviene calentar en segundo plano según la pantalla actual.
- * En `/admin` el calentamiento automático se desactiva (100 % bajo intención del operador);
- * fuera de `/admin` se acota únicamente a `/catalogo` para evitar tormentas SSR.
+ * Devuelve las rutas prioritarias del portal para calentamiento escalonado (1 en 1),
+ * excluyendo la ruta actual.
  */
 export function rutasCalientes(
   pathname: string,
@@ -239,11 +302,11 @@ export function rutasCalientes(
     return RUTAS_VISITANTE.filter((ruta) => ruta !== actual);
   }
 
-  if (actual.startsWith('/admin')) {
-    return [];
-  }
+  const base = actual.startsWith('/admin')
+    ? RUTAS_ADMIN_ESCALONADAS
+    : RUTAS_CLIENTE_ESCALONADAS;
 
-  return RUTAS_CLIENTE_PASIVAS.filter((ruta) => ruta !== actual);
+  return base.filter((ruta) => ruta !== actual);
 }
 
 export async function prefetchHtml(
@@ -332,14 +395,32 @@ export async function prefetchHtml(
   return tarea;
 }
 
-async function procesarCola(): Promise<void> {
-  if (enVuelo >= MAX_CONCURRENTES) {
+function esEntornoAptoParaCalentamiento(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    return false;
+  }
+  return !estaPrerenderizando() && navigator.onLine && !conexionLenta();
+}
+
+async function procesarCola(gen: number): Promise<void> {
+  if (gen !== generacionCola || enVuelo >= MAX_CONCURRENTES) {
+    return;
+  }
+  if (!esEntornoAptoParaCalentamiento()) {
     return;
   }
 
   const url = cola.shift();
-
   if (!url) {
+    return;
+  }
+
+  if (tieneSnapshotFresco(url)) {
+    enProceso.delete(url);
+    void procesarCola(gen);
     return;
   }
 
@@ -351,64 +432,79 @@ async function procesarCola(): Promise<void> {
     enVuelo -= 1;
     enProceso.delete(url);
     ultimoCalentamiento.set(url, Date.now());
-    void procesarCola();
+  }
+
+  if (gen === generacionCola && cola.length > 0 && esEntornoAptoParaCalentamiento()) {
+    timerSiguienteCola = window.setTimeout(() => {
+      timerSiguienteCola = undefined;
+      void procesarCola(gen);
+    }, PAUSA_ENTRE_RUTAS_MS);
   }
 }
 
 function encolar(url: string): void {
-  if (enProceso.has(url)) {
+  if (enProceso.has(url) || tieneSnapshotFresco(url)) {
     return;
   }
 
   const ultimo = ultimoCalentamiento.get(url) ?? 0;
-
   if (Date.now() - ultimo < INTERVALO_MINIMO_MS) {
     return;
   }
 
   enProceso.add(url);
   cola.push(url);
-  void procesarCola();
 }
 
 /**
- * Calienta las rutas principales del portal después de que la página esté ociosa.
- * Respeta `saveData`, conexiones 2G y el modo prerender.
+ * Calienta de forma escalonada (concurrencia 1 y pausa entre rutas) las vistas
+ * prioritarias del portal tras hidratar la vista actual.
+ * Respeta `saveData`, conexiones 2G, pestaña oculta y modo prerender.
  */
 export function prefetchRutasCalientes(
   rutas: readonly string[],
   pathname: string
 ): void {
-  if (typeof window === 'undefined') {
+  if (!esEntornoAptoParaCalentamiento()) {
     return;
   }
 
-  if (estaPrerenderizando() || !navigator.onLine || conexionLenta()) {
-    return;
-  }
+  asegurarListenerVisibilidadCola();
+  pausarColaCalentamiento();
+  const gen = generacionCola;
 
   const actual = normalizarPathname(pathname);
-
   const candidatas = rutas
-    .filter((ruta) => normalizarPathname(ruta) !== actual)
+    .filter(
+      (ruta) => normalizarPathname(ruta) !== actual && !tieneSnapshotFresco(ruta)
+    )
     .slice(0, MAX_RUTAS_POR_CALENTAMIENTO);
 
   if (candidatas.length === 0) {
     return;
   }
 
-  const ejecutar = () => {
+  const arrancar = () => {
+    if (gen !== generacionCola || !esEntornoAptoParaCalentamiento()) {
+      return;
+    }
     for (const ruta of candidatas) {
       encolar(ruta);
     }
+    void procesarCola(gen);
   };
 
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(ejecutar, { timeout: 2000 });
-    return;
-  }
-
-  window.setTimeout(ejecutar, 500);
+  timerInicioCola = window.setTimeout(() => {
+    timerInicioCola = undefined;
+    if (gen !== generacionCola || !esEntornoAptoParaCalentamiento()) {
+      return;
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(arrancar, { timeout: 1500 });
+      return;
+    }
+    arrancar();
+  }, RETRASO_INICIAL_CALENTAMIENTO_MS);
 }
 
 /**
@@ -442,6 +538,7 @@ export function initIntentPrefetch(): void {
     if (!href) {
       return;
     }
+    pausarColaCalentamiento();
     void prefetchHtml(href);
   };
 
@@ -491,10 +588,69 @@ export function initIntentPrefetch(): void {
   );
 }
 
+async function aplicarHtmlEnEvento(
+  rawEvent: Event & AstroPreparationEventLike,
+  html: string,
+  estado: 'fresh' | 'stale',
+  clave: string,
+  originalLoader: () => Promise<void>
+): Promise<void> {
+  if (rawEvent.signal.aborted) {
+    return;
+  }
+  parserCompartido ??= new DOMParser();
+  const parsed = parserCompartido.parseFromString(html, 'text/html');
+  parsed.querySelectorAll('noscript').forEach((el) => el.remove());
+
+  if (!parsed.querySelector('[name="astro-view-transitions-enabled"]')) {
+    await originalLoader();
+    return;
+  }
+
+  rawEvent.newDocument = parsed;
+  await preloadEstilosFaltantes(parsed);
+
+  if (estado === 'stale' && navigator.onLine && !conexionLenta()) {
+    void prefetchHtml(clave, { forceNetwork: true });
+  }
+}
+
+async function cargarYGuardarConOriginal(
+  rawEvent: Event & AstroPreparationEventLike,
+  originalLoader: () => Promise<void>
+): Promise<void> {
+  await originalLoader();
+  if (
+    rawEvent.defaultPrevented ||
+    rawEvent.signal.aborted ||
+    !rawEvent.newDocument
+  ) {
+    return;
+  }
+
+  if (
+    !obtenerVentanaMemoria(rawEvent.to.pathname) ||
+    !rawEvent.newDocument.querySelector('[name="astro-view-transitions-enabled"]')
+  ) {
+    return;
+  }
+
+  const claveFinal = rawEvent.to.pathname + rawEvent.to.search;
+  const htmlCapturado = `<!doctype html>${rawEvent.newDocument.documentElement.outerHTML}`;
+  almacenMemoria.guardar(
+    claveFinal,
+    htmlCapturado,
+    leerRevisionCookie(),
+    leerContextoActual(),
+    Date.now()
+  );
+  precargarModulosIslas(htmlCapturado);
+}
+
 /**
  * Intercepta `astro:before-preparation` para servir navegaciones GET desde la caché
- * en memoria RAM en 0 ms (con revalidación SWR en segundo plano) y guardar
- * automáticamente las rutas visitadas tras su carga en red.
+ * en memoria RAM en 0 ms (con revalidación SWR en segundo plano), adoptar prefetches
+ * ya en vuelo sin duplicar peticiones y guardar las rutas visitadas tras su carga en red.
  */
 export function initInstantNavigationCache(): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
@@ -504,6 +660,7 @@ export function initInstantNavigationCache(): void {
     return;
   }
   instantCacheInicializado = true;
+  asegurarListenerVisibilidadCola();
 
   document.addEventListener('astro:before-preparation', (rawEvent) => {
     if (!isPreparationEvent(rawEvent)) {
@@ -513,6 +670,8 @@ export function initInstantNavigationCache(): void {
     if (rawEvent.formData || rawEvent.to.origin !== window.location.origin) {
       return;
     }
+
+    pausarColaCalentamiento();
 
     if (!obtenerVentanaMemoria(rawEvent.to.pathname)) {
       return;
@@ -530,56 +689,45 @@ export function initInstantNavigationCache(): void {
     const originalLoader = rawEvent.loader;
 
     if (resultado.estado === 'fresh' || resultado.estado === 'stale') {
+      rawEvent.loader = () =>
+        aplicarHtmlEnEvento(
+          rawEvent,
+          resultado.html,
+          resultado.estado,
+          clave,
+          originalLoader
+        );
+      return;
+    }
+
+    const promesaEnVuelo = enVueloPorClave.get(clave);
+    if (promesaEnVuelo) {
       rawEvent.loader = async () => {
+        await promesaEnVuelo;
         if (rawEvent.signal.aborted) {
           return;
         }
-        parserCompartido ??= new DOMParser();
-        const parsed = parserCompartido.parseFromString(resultado.html, 'text/html');
-        parsed.querySelectorAll('noscript').forEach((el) => el.remove());
-
-        if (!parsed.querySelector('[name="astro-view-transitions-enabled"]')) {
-          await originalLoader();
+        const trasEspera = almacenMemoria.obtener(
+          clave,
+          leerRevisionCookie(),
+          leerContextoActual(),
+          Date.now()
+        );
+        if (trasEspera.estado === 'fresh' || trasEspera.estado === 'stale') {
+          await aplicarHtmlEnEvento(
+            rawEvent,
+            trasEspera.html,
+            trasEspera.estado,
+            clave,
+            originalLoader
+          );
           return;
         }
-
-        rawEvent.newDocument = parsed;
-        await preloadEstilosFaltantes(parsed);
-
-        if (resultado.estado === 'stale' && navigator.onLine && !conexionLenta()) {
-          void prefetchHtml(clave, { forceNetwork: true });
-        }
+        await cargarYGuardarConOriginal(rawEvent, originalLoader);
       };
       return;
     }
 
-    rawEvent.loader = async () => {
-      await originalLoader();
-      if (
-        rawEvent.defaultPrevented ||
-        rawEvent.signal.aborted ||
-        !rawEvent.newDocument
-      ) {
-        return;
-      }
-
-      if (
-        !obtenerVentanaMemoria(rawEvent.to.pathname) ||
-        !rawEvent.newDocument.querySelector('[name="astro-view-transitions-enabled"]')
-      ) {
-        return;
-      }
-
-      const claveFinal = rawEvent.to.pathname + rawEvent.to.search;
-      const htmlCapturado = `<!doctype html>${rawEvent.newDocument.documentElement.outerHTML}`;
-      almacenMemoria.guardar(
-        claveFinal,
-        htmlCapturado,
-        leerRevisionCookie(),
-        leerContextoActual(),
-        Date.now()
-      );
-      precargarModulosIslas(htmlCapturado);
-    };
+    rawEvent.loader = () => cargarYGuardarConOriginal(rawEvent, originalLoader);
   });
 }
