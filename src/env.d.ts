@@ -29,6 +29,9 @@ declare module 'cloudflare:workers' {
     EMAIL_ALERTS_FROM?: string;
     ALERT_DEVELOPER_EMAILS?: string;
     APP_ENV?: string;
+    /** Modo de la purga diaria de evidencia: 'simulacion' (solo log) o 'real' (borra en R2/D1) */
+    RETENCION_MODO?: string;
+    RETENCION_MODO?: string;
     BETTER_AUTH_URL?: string;
     BETTER_AUTH_SECRET?: string;
     VAPID_PUBLIC_KEY?: string;
@@ -42,6 +45,8 @@ declare module 'cloudflare:workers' {
     MAPBOX_SECRET_TOKEN?: string;
     /** Tope diario de solicitudes de geocodificación/autocompletado (default: 2500) */
     MAPBOX_DAILY_GEOCODE_LIMIT?: string;
+    /** Modo de ejecución del cron de retención ('simulacion' | 'real') */
+    RETENCION_MODO?: string;
     [key: string]: unknown;
   }
 

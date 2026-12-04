@@ -1,7 +1,7 @@
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type { AppDb } from '@/lib/db';
 import { logFalloD1 } from '@/lib/db/diagnostics';
-import { documentosVehiculo, mantenimientosVehiculo, reservas, vehiculos } from '@/db/schema';
+import { casosDisputaAlquiler, documentosVehiculo, mantenimientosVehiculo, reservas, vehiculos } from '@/db/schema';
 import { and, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import { toClientISODate } from '@/lib/time/client-time';
 import {
@@ -921,7 +921,7 @@ export interface DictamenDisponibilidadVehiculo {
   usable: boolean;            // true si activo y estado != 'FUERA_SERVICIO' y sin docs vencidos
   ocupado: boolean;           // true si tiene reserva o mantenimiento solapado
   estadoSugerido: 'DISPONIBLE' | 'RESERVADO' | 'MANTENIMIENTO' | 'FUERA_SERVICIO' | 'NO_DISPONIBLE';
-  motivoBloqueo?: 'FUERA_SERVICIO' | 'MANTENIMIENTO' | 'RESERVADO' | 'NO_DISPONIBLE' | undefined;
+  motivoBloqueo?: 'FUERA_SERVICIO' | 'MANTENIMIENTO' | 'RESERVADO' | 'NO_DISPONIBLE' | 'CASO_DISPUTA' | undefined;
   etiqueta: string;
   fechaInicioEvaluada: string;
   fechaFinEvaluada: string;
@@ -977,7 +977,45 @@ export async function verificarDisponibilidadVehiculo(
       .limit(1);
 
     const veh = vehRows[0];
-    if (!veh || !veh.activo || veh.estado === 'FUERA_SERVICIO') {
+    if (!veh || !veh.activo) {
+      return {
+        disponible: false,
+        usable: false,
+        ocupado: false,
+        estadoSugerido: 'FUERA_SERVICIO',
+        motivoBloqueo: 'FUERA_SERVICIO',
+        etiqueta: 'Vehículo fuera de servicio o inactivo',
+        fechaInicioEvaluada: inicio,
+        fechaFinEvaluada: fin,
+      };
+    }
+
+    const [casoGrave] = await db
+      .select({ id: casosDisputaAlquiler.id })
+      .from(casosDisputaAlquiler)
+      .where(
+        and(
+          eq(casosDisputaAlquiler.vehiculoId, vehiculoId),
+          eq(casosDisputaAlquiler.estado, 'ABIERTO'),
+          eq(casosDisputaAlquiler.gravedad, 'GRAVE')
+        )
+      )
+      .limit(1);
+
+    if (casoGrave) {
+      return {
+        disponible: false,
+        usable: false,
+        ocupado: true,
+        estadoSugerido: 'FUERA_SERVICIO',
+        motivoBloqueo: 'CASO_DISPUTA',
+        etiqueta: 'Vehículo bloqueado por caso de disputa abierto',
+        fechaInicioEvaluada: inicio,
+        fechaFinEvaluada: fin,
+      };
+    }
+
+    if (veh.estado === 'FUERA_SERVICIO') {
       return {
         disponible: false,
         usable: false,

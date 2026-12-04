@@ -32,6 +32,9 @@
 		"EMAIL_ALERTS_FROM": "FlotaX Alertas <soporte@flotax.innovaweb.pro>",
 		"ALERT_DEVELOPER_EMAILS": "santiagopradamoreno@gmail.com",
 		"APP_ENV": "development",
+		"RETENCION_MODO": "simulacion",
+		"RETENCION_MODO": "simulacion",
+		"RETENCION_MODO": "simulacion",
 		"VAPID_PUBLIC_KEY": "BKQjDE2hrc3Zqj8YbmLcBStABd8-LGGJnZN8wW54W91C7I5jo23WW8-NsLTdK4u5yEFmYKxTQSW87tDZRWfpgVU",
 		"VAPID_SUBJECT": "mailto:notificaciones@flotax.innovaweb.pro",
 		"MAPBOX_PUBLIC_TOKEN": "pk.eyJ1Ijoic2FudGlhZ29wcmFkYSIsImEiOiJjbXdlN2xtMTYwY2QzMzBvZGh4ZTB2ZTY5In0.CkC7qZHUFNn-UDC0nPyWNA"
@@ -117,6 +120,9 @@
 				"EMAIL_ALERTS_FROM": "FlotaX Alertas <soporte@flotax.innovaweb.pro>",
 				"ALERT_DEVELOPER_EMAILS": "santiagopradamoreno@gmail.com",
 				"APP_ENV": "preview",
+				"RETENCION_MODO": "simulacion",
+				"RETENCION_MODO": "simulacion",
+				"RETENCION_MODO": "simulacion",
 				"VAPID_PUBLIC_KEY": "BKQjDE2hrc3Zqj8YbmLcBStABd8-LGGJnZN8wW54W91C7I5jo23WW8-NsLTdK4u5yEFmYKxTQSW87tDZRWfpgVU",
 				"VAPID_SUBJECT": "mailto:notificaciones@flotax.innovaweb.pro",
 				"MAPBOX_PUBLIC_TOKEN": "pk.eyJ1Ijoic2FudGlhZ29wcmFkYSIsImEiOiJjbXdlN2xtMTYwY2QzMzBvZGh4ZTB2ZTY5In0.CkC7qZHUFNn-UDC0nPyWNA"

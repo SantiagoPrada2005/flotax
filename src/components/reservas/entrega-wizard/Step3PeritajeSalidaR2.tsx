@@ -7,6 +7,7 @@ import {
 import { comprimirYNormalizarImagen } from '@/lib/media/image-compression';
 import type { EstadoGeneralInspeccion, ZonaEvidenciaVehiculo } from '@/db/schema';
 import type { EntregaWizardData, FotoEntregaCapturada } from './types';
+import { VideoEvidenciaCapture } from '../evidencia/VideoEvidenciaCapture';
 
 export interface Step3PeritajeSalidaR2Props {
   reserva: ReservaClienteItem;
@@ -240,6 +241,12 @@ export default function Step3PeritajeSalidaR2({
           );
         })}
       </div>
+
+      {/* Video recorrido 360° opcional */}
+      <VideoEvidenciaCapture
+        codigoReserva={reserva.codigo}
+        etapa="ENTREGA_SALIDA"
+      />
 
       {/* Estado general de entrega y observaciones */}
       <div className="rounded-[22px] border border-[#9CA3AF]/40 dark:border-white/15 bg-white dark:bg-[#1F2937] p-4 space-y-3">

@@ -13,6 +13,7 @@ import type {
   FotoInspeccionItem,
 } from '@/lib/flota/detalle-reserva-admin';
 import { comprimirYNormalizarImagen } from '@/lib/media/image-compression';
+import { VideoEvidenciaCapture } from './evidencia/VideoEvidenciaCapture';
 import type { ZonaEvidenciaVehiculo } from '@/db/schema';
 
 export interface FinalizarAlquilerWizardModalProps {
@@ -1161,6 +1162,11 @@ export function FinalizarAlquilerWizardModal({
                   </div>
                 </div>
               )}
+
+              <VideoEvidenciaCapture
+                codigoReserva={reserva.codigo}
+                etapa="DEVOLUCION_RETORNO"
+              />
             </div>
           )}
 

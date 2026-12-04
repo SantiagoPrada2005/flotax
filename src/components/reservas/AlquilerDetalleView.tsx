@@ -29,6 +29,12 @@ import {
   ModalDevolverCerrar,
   ModalCancelarAnular,
 } from './AlquilerCicloModals';
+import { CasoDisputaBanner } from './disputa/CasoDisputaBanner';
+import { AbrirCasoDisputaModal } from './disputa/AbrirCasoDisputaModal';
+import { CerrarCasoDisputaModal } from './disputa/CerrarCasoDisputaModal';
+import { VideoEvidenciaPlayer } from './evidencia/VideoEvidenciaPlayer';
+import type { GravedadCasoDisputa } from '@/db/schema';
+import { ShieldAlert } from 'lucide-react';
 
 export interface AlquilerDetalleViewProps {
   codigo: string;
@@ -124,6 +130,32 @@ export default function AlquilerDetalleView({
   >('CANCELAR');
   const [operacionCargando, setOperacionCargando] = useState<boolean>(false);
   const [errorOperacion, setErrorOperacion] = useState<string | null>(null);
+  const [modalAbrirCasoAbierto, setModalAbrirCasoAbierto] = useState<boolean>(false);
+  const [modalCerrarCasoAbierto, setModalCerrarCasoAbierto] = useState<boolean>(false);
+  const [cambiandoGravedad, setCambiandoGravedad] = useState<boolean>(false);
+
+  const handleCambiarGravedadDisputa = async (nueva: GravedadCasoDisputa) => {
+    if (!detalleAdmin.casoDisputa) return;
+    setCambiandoGravedad(true);
+    try {
+      const res = await actions.disputas.cambiarGravedad({
+        casoId: detalleAdmin.casoDisputa.id,
+        gravedad: nueva,
+      });
+      if (res.error) {
+        mostrarAviso(res.error.message);
+      } else {
+        await refrescarDetalleUnificado();
+        mostrarAviso(
+          nueva === 'GRAVE'
+            ? 'Caso escalado a Grave: vehículo marcado Fuera de servicio.'
+            : 'Caso pasado a Leve: vehículo liberado de bloqueo.'
+        );
+      }
+    } finally {
+      setCambiandoGravedad(false);
+    }
+  };
 
   const mostrarAviso = (texto: string) => {
     setToastMensaje(texto);
@@ -732,9 +764,20 @@ export default function AlquilerDetalleView({
     </div>
 
     {/* Columna Derecha (En PC): Centro de Control Admin o Lámina Cliente */}
-    <div className="w-full lg:w-5/12 xl:w-2/5">
+    <div className="w-full lg:w-5/12 xl:w-2/5 space-y-4">
+      {esAdmin && detalleAdmin.casoDisputa && (
+        <CasoDisputaBanner
+          caso={detalleAdmin.casoDisputa}
+          puedeGestionar={Boolean(capacidades?.puedeGestionarDisputas)}
+          cambiandoGravedad={cambiandoGravedad}
+          onCambiarGravedad={handleCambiarGravedadDisputa}
+          onAbrirCierre={() => setModalCerrarCasoAbierto(true)}
+        />
+      )}
+
       {esAdmin ? (
-        <AdminControlCenterPanel
+        <>
+          <AdminControlCenterPanel
           reserva={reserva}
           detalleAdmin={detalleAdmin}
           capacidades={capacidades}
@@ -780,6 +823,57 @@ export default function AlquilerDetalleView({
           onReabrirReserva={reabrirReservaOperativa}
           onAbrirFactura={() => setModalFacturaAbierto(true)}
         />
+
+          {(detalleAdmin.videosEntrega.length > 0 ||
+            detalleAdmin.videosDevolucion.length > 0 ||
+            detalleAdmin.evidenciaPurgadaEnISO) && (
+            <section className="rounded-2xl border border-[#4B5563]/40 bg-[#1F2937] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#EDEDED]">
+                  Videos de evidencia 360°
+                </h3>
+                {detalleAdmin.evidenciaPurgadaEnISO && (
+                  <span className="text-xs text-[#9CA3AF]">
+                    Evidencia depurada el{' '}
+                    {new Date(detalleAdmin.evidenciaPurgadaEnISO).toLocaleDateString('es-CO')}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-3">
+                {detalleAdmin.videosEntrega.map((v) => (
+                  <VideoEvidenciaPlayer
+                    key={v.id}
+                    video={v}
+                    etiquetaEtapa="Video de entrega"
+                  />
+                ))}
+                {detalleAdmin.videosDevolucion.map((v) => (
+                  <VideoEvidenciaPlayer
+                    key={v.id}
+                    video={v}
+                    etiquetaEtapa="Video de devolución"
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {capacidades?.puedeReportarDisputa &&
+            !detalleAdmin.casoDisputa &&
+            !detalleAdmin.evidenciaPurgadaEnISO &&
+            (reserva.estado === 'EN_CURSO' ||
+              reserva.estado === 'PAUSADA' ||
+              reserva.estado === 'COMPLETADA') && (
+              <button
+                type="button"
+                onClick={() => setModalAbrirCasoAbierto(true)}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#4B5563] bg-[#1F2937] px-4 py-2.5 text-sm font-medium text-[#EDEDED] hover:bg-[#4B5563]/30 transition-colors"
+              >
+                <ShieldAlert className="h-4 w-4 text-[#9CA3AF]" />
+                <span>Reportar problema con el cliente</span>
+              </button>
+            )}
+        </>
       ) : (
         <>
           {/* =====================================================================
@@ -1862,6 +1956,29 @@ export default function AlquilerDetalleView({
             reserva={reserva}
             detalleAdmin={detalleAdmin}
           />
+
+          <AbrirCasoDisputaModal
+            codigoReserva={reserva.codigo}
+            abierto={modalAbrirCasoAbierto}
+            onCerrar={() => setModalAbrirCasoAbierto(false)}
+            onCasoAbierto={() => {
+              void refrescarDetalleUnificado();
+              mostrarAviso('Caso de problema con el cliente registrado.');
+            }}
+          />
+
+          {detalleAdmin.casoDisputa && (
+            <CerrarCasoDisputaModal
+              caso={detalleAdmin.casoDisputa}
+              diasRetencionEvidencia={detalleAdmin.diasRetencionEvidencia}
+              abierto={modalCerrarCasoAbierto}
+              onCerrar={() => setModalCerrarCasoAbierto(false)}
+              onCasoCerrado={() => {
+                void refrescarDetalleUnificado();
+                mostrarAviso('Caso cerrado y marcado como resuelto.');
+              }}
+            />
+          )}
         </>
       )}
     </div>

@@ -2,6 +2,7 @@ import type { AppDb } from '@/lib/db';
 import { logFalloD1 } from '@/lib/db/diagnostics';
 import { toClientISODate } from '@/lib/time/client-time';
 import {
+  casosDisputaAlquiler,
   mantenimientosVehiculo,
   reservas,
   vehiculos,
@@ -111,6 +112,7 @@ export async function resolverEstadoActualVehiculo(
       .select({
         id: vehiculos.id,
         estado: vehiculos.estado,
+        fueraServicioManual: vehiculos.fueraServicioManual,
       })
       .from(vehiculos)
       .where(eq(vehiculos.id, vehiculoId))
@@ -120,7 +122,40 @@ export async function resolverEstadoActualVehiculo(
       return 'DISPONIBLE';
     }
 
-    if (vehiculo.estado === 'FUERA_SERVICIO') {
+    const esFueraServicioManual =
+      vehiculo.fueraServicioManual === true ||
+      (vehiculo.fueraServicioManual === undefined && vehiculo.estado === 'FUERA_SERVICIO');
+
+    if (esFueraServicioManual) {
+      if (vehiculo.estado !== 'FUERA_SERVICIO') {
+        await db
+          .update(vehiculos)
+          .set({ estado: 'FUERA_SERVICIO', actualizadoEn: new Date() })
+          .where(eq(vehiculos.id, vehiculoId));
+      }
+      return 'FUERA_SERVICIO';
+    }
+
+    // Evaluar si existe un caso de disputa GRAVE abierto (bloqueo derivado reversible al cerrar el caso)
+    const [casoGraveActivo] = await db
+      .select({ id: casosDisputaAlquiler.id })
+      .from(casosDisputaAlquiler)
+      .where(
+        and(
+          eq(casosDisputaAlquiler.vehiculoId, vehiculoId),
+          eq(casosDisputaAlquiler.estado, 'ABIERTO'),
+          eq(casosDisputaAlquiler.gravedad, 'GRAVE')
+        )
+      )
+      .limit(1);
+
+    if (casoGraveActivo) {
+      if (vehiculo.estado !== 'FUERA_SERVICIO') {
+        await db
+          .update(vehiculos)
+          .set({ estado: 'FUERA_SERVICIO', actualizadoEn: new Date() })
+          .where(eq(vehiculos.id, vehiculoId));
+      }
       return 'FUERA_SERVICIO';
     }
 

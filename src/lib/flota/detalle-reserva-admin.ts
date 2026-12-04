@@ -16,6 +16,13 @@ import {
   construirClaveR2MultimediaVehiculo,
   resolverUrlMultimediaR2,
 } from '@/lib/media/r2-vehiculo-keys';
+import {
+  obtenerCasoActivoPorReserva,
+  obtenerHistorialCasosPorReserva,
+  type CasoDisputaConActores,
+} from '@/lib/disputas';
+import type { VideoInspeccionItem } from './video-alquiler-r2';
+import { politicasLocal } from '@/db/schema';
 import { obtenerReservaPorCodigoD1 } from './repositorio-reservas';
 import type { ReservaClienteItem } from './reservas-cliente';
 import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
@@ -106,6 +113,8 @@ export interface ContratoDetalleAdmin {
 export interface DetalleReservaAdminContext {
   fotosEntrega: FotoInspeccionItem[];
   fotosDevolucion: FotoInspeccionItem[];
+  videosEntrega: VideoInspeccionItem[];
+  videosDevolucion: VideoInspeccionItem[];
   pagosHistorial: MovimientoPagoItem[];
   contrato: ContratoDetalleAdmin | null;
   garantia: GarantiaDetalleAdmin | null;
@@ -113,6 +122,10 @@ export interface DetalleReservaAdminContext {
   revisionDevolucion: RevisionZonaResultadoItem[];
   inspeccionEntregaFechaISO: string | null;
   inspeccionDevolucionFechaISO: string | null;
+  casoDisputa: CasoDisputaConActores | null;
+  historialDisputas: CasoDisputaConActores[];
+  evidenciaPurgadaEnISO: string | null;
+  diasRetencionEvidencia: number;
 }
 
 export interface DetalleCompletoAlquilerResponse {
@@ -183,6 +196,8 @@ export function crearDetalleReservaAdminVacio(): DetalleReservaAdminContext {
   return {
     fotosEntrega: [],
     fotosDevolucion: [],
+    videosEntrega: [],
+    videosDevolucion: [],
     pagosHistorial: [],
     contrato: null,
     garantia: null,
@@ -190,6 +205,10 @@ export function crearDetalleReservaAdminVacio(): DetalleReservaAdminContext {
     revisionDevolucion: [],
     inspeccionEntregaFechaISO: null,
     inspeccionDevolucionFechaISO: null,
+    casoDisputa: null,
+    historialDisputas: [],
+    evidenciaPurgadaEnISO: null,
+    diasRetencionEvidencia: 90,
   };
 }
 
@@ -211,6 +230,7 @@ export async function obtenerDetalleReservaAdminD1(
         codigo: reservas.codigo,
         localId: reservas.localId,
         fechaDevolucionReal: reservas.fechaDevolucionReal,
+        evidenciaPurgadaEn: reservas.evidenciaPurgadaEn,
       })
       .from(reservas)
       .where(and(eq(reservas.codigo, codigoNorm), eq(reservas.localId, localId)))
@@ -238,8 +258,16 @@ export async function obtenerDetalleReservaAdminD1(
       )
     );
 
-    const [multimediaRows, movimientosRows, garantiaRows, eventosRows, inspeccionesRows] =
-      await Promise.all([
+    const [
+      multimediaRows,
+      movimientosRows,
+      garantiaRows,
+      eventosRows,
+      inspeccionesRows,
+      casoDisputa,
+      historialDisputas,
+      politicaRows,
+    ] = await Promise.all([
         db
           .select()
           .from(multimediaVehiculo)
@@ -287,12 +315,42 @@ export async function obtenerDetalleReservaAdminD1(
           .from(inspeccionesPericiales)
           .where(eq(inspeccionesPericiales.reservaId, reservaRow.id))
           .orderBy(desc(inspeccionesPericiales.creadoEn)),
+        obtenerCasoActivoPorReserva(db, reservaRow.id),
+        obtenerHistorialCasosPorReserva(db, reservaRow.id),
+        db
+          .select({ diasRetencionEvidencia: politicasLocal.diasRetencionEvidencia })
+          .from(politicasLocal)
+          .where(eq(politicasLocal.localId, localId))
+          .limit(1),
       ]);
 
     const fotosEntrega: FotoInspeccionItem[] = [];
     const fotosDevolucion: FotoInspeccionItem[] = [];
+    const videosEntrega: VideoInspeccionItem[] = [];
+    const videosDevolucion: VideoInspeccionItem[] = [];
 
     for (const m of multimediaRows) {
+      if (m.tipoMedio === 'VIDEO') {
+        const etapa =
+          m.etapaOperativa === 'DEVOLUCION_RETORNO' ? 'DEVOLUCION_RETORNO' : 'ENTREGA_SALIDA';
+        const vidItem: VideoInspeccionItem = {
+          id: m.id,
+          url: resolverUrlMultimediaR2(m.r2Key),
+          r2Key: m.r2Key,
+          posterUrl: m.posterR2Key ? resolverUrlMultimediaR2(m.posterR2Key) : null,
+          etapaOperativa: etapa,
+          capturadoEnISO: toSafeISO(m.capturadoEn),
+          duracionSegundos: m.duracionSegundos ?? null,
+          tamanoBytes: m.tamanoBytes,
+          mimeType: m.mimeType,
+        };
+        if (etapa === 'DEVOLUCION_RETORNO') {
+          videosDevolucion.push(vidItem);
+        } else {
+          videosEntrega.push(vidItem);
+        }
+        continue;
+      }
       if (m.tipoMedio !== 'IMAGEN') continue;
       const item: FotoInspeccionItem = {
         id: m.id,
@@ -413,6 +471,8 @@ export async function obtenerDetalleReservaAdminD1(
     return {
       fotosEntrega,
       fotosDevolucion,
+      videosEntrega,
+      videosDevolucion,
       pagosHistorial,
       contrato,
       garantia,
@@ -422,6 +482,10 @@ export async function obtenerDetalleReservaAdminD1(
       inspeccionDevolucionFechaISO: toSafeISO(
         inspDevolucion?.finalizadaEn ?? inspDevolucion?.iniciadaEn
       ),
+      casoDisputa,
+      historialDisputas,
+      evidenciaPurgadaEnISO: toSafeISO(reservaRow.evidenciaPurgadaEn),
+      diasRetencionEvidencia: politicaRows[0]?.diasRetencionEvidencia ?? 90,
     };
   } catch (error) {
     logFalloD1('reservas.obtenerDetalleAdmin', error, { codigo: codigoNorm, localId });

@@ -73,6 +73,12 @@ import {
   guardarDocumentoLegalAction,
   obtenerResumenDocumentosAction,
 } from './documentos';
+import {
+  abrirCasoAction,
+  cambiarGravedadCasoAction,
+  cerrarCasoAction,
+  actualizarRetencionAction,
+} from './disputas';
 
 export const server = {
   perfil: {
@@ -152,6 +158,12 @@ export const server = {
   documentos: {
     guardarLegal: guardarDocumentoLegalAction,
     obtenerResumen: obtenerResumenDocumentosAction,
+  },
+  disputas: {
+    abrirCaso: abrirCasoAction,
+    cambiarGravedad: cambiarGravedadCasoAction,
+    cerrarCaso: cerrarCasoAction,
+    actualizarRetencion: actualizarRetencionAction,
   },
 };
 

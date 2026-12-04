@@ -1,8 +1,42 @@
 ---
+import { env } from 'cloudflare:workers';
+import { eq } from 'drizzle-orm';
 import LayoutApp from '@/layouts/LayoutApp.astro';
 import ConfiguracionIsland from '@/components/configuracion/ConfiguracionIsland';
+import { RetencionPoliticaCard } from '@/components/configuracion/RetencionPoliticaCard';
+import { getDb } from '@/lib/db';
+import { politicasLocal } from '@/db/schema';
+import { PERMISOS, tienePermiso } from '@/lib/auth';
 
 const modoOperador = Astro.locals.modoPortal === 'ADMIN';
+const usuario = Astro.locals.usuario;
+
+const puedeConfigurarPoliticas = Boolean(
+  modoOperador &&
+    usuario?.localActivo &&
+    tienePermiso(
+      {
+        rol: usuario.localActivo.rol,
+        esSuperAdmin: usuario.esSuperAdmin,
+        permisosConcedidos: usuario.localActivo.permisosConcedidos,
+        permisosRevocados: usuario.localActivo.permisosRevocados,
+      },
+      PERMISOS.CONFIG_TARIFAS_POLITICAS_GESTIONAR
+    )
+);
+
+let diasRetencionInicial = 90;
+if (puedeConfigurarPoliticas && usuario?.localActivo && env.DB) {
+  const db = getDb(env.DB);
+  const rows = await db
+    .select({ diasRetencionEvidencia: politicasLocal.diasRetencionEvidencia })
+    .from(politicasLocal)
+    .where(eq(politicasLocal.localId, usuario.localActivo.id))
+    .limit(1);
+  if (rows[0]) {
+    diasRetencionInicial = rows[0].diasRetencionEvidencia;
+  }
+}
 ---
 
 <LayoutApp
@@ -15,6 +49,8 @@ const modoOperador = Astro.locals.modoPortal === 'ADMIN';
 >
   <div class="w-full pb-20">
     <ConfiguracionIsland client:load />
+    {puedeConfigurarPoliticas && (
+      <RetencionPoliticaCard client:load diasInicial={diasRetencionInicial} />
+    )}
   </div>
 </LayoutApp>
-

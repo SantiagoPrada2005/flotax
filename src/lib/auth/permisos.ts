@@ -14,6 +14,7 @@ export const PERMISOS = {
   CONTRATOS_FINALIZAR: 'contratos:finalizar',
   CONTRATOS_PAUSAR: 'contratos:pausar',
   CONTRATOS_ANULAR: 'contratos:anular',
+  DISPUTAS_GESTIONAR: 'disputas:gestionar',
 
   // --- 3. MÓDULO ENTREGAS, RECEPCIONES E INSPECCIÓN R2 ---
   INSPECCIONES_LEER: 'inspecciones:leer',

@@ -583,6 +583,7 @@ export async function actualizarEstadoVehiculo(
       .update(vehiculos)
       .set({
         estado: nuevoEstado,
+        fueraServicioManual: nuevoEstado === 'FUERA_SERVICIO',
         actualizadoEn: new Date(),
       })
       .where(eq(vehiculos.id, id));
@@ -608,6 +609,7 @@ export async function darDeBajaVehiculo(
       .set({
         activo: false,
         estado: 'FUERA_SERVICIO',
+        fueraServicioManual: true,
         actualizadoEn: new Date(),
       })
       .where(eq(vehiculos.id, id));

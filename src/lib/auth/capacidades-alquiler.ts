@@ -12,6 +12,8 @@ export interface CapacidadesOperacionAlquiler {
   readonly puedeAnularContrato: boolean;
   readonly puedeGestionarGarantias: boolean;
   readonly puedeGestionarTaller: boolean;
+  readonly puedeReportarDisputa: boolean;
+  readonly puedeGestionarDisputas: boolean;
 }
 
 export function calcularCapacidadesOperacionAlquiler(
@@ -29,6 +31,8 @@ export function calcularCapacidadesOperacionAlquiler(
       puedeAnularContrato: false,
       puedeGestionarGarantias: false,
       puedeGestionarTaller: false,
+      puedeReportarDisputa: false,
+      puedeGestionarDisputas: false,
     };
   }
 
@@ -47,5 +51,7 @@ export function calcularCapacidadesOperacionAlquiler(
       tienePermiso(sujeto, PERMISOS.CAJA_ABONOS_REGISTRAR) ||
       tienePermiso(sujeto, PERMISOS.CAJA_GASTOS_REGISTRAR),
     puedeGestionarTaller: tienePermiso(sujeto, PERMISOS.FLOTA_MANTENIMIENTOS_GESTIONAR),
+    puedeReportarDisputa: tienePermiso(sujeto, PERMISOS.CONTRATOS_FINALIZAR),
+    puedeGestionarDisputas: tienePermiso(sujeto, PERMISOS.DISPUTAS_GESTIONAR),
   };
 }
