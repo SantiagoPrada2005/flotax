@@ -72,6 +72,7 @@ export function generarRobotsTxt(
     'Allow: /preguntas-frecuentes',
     'Allow: /privacidad',
     'Allow: /terminos',
+    'Allow: /llms.txt',
     'Allow: /api/multimedia/vehiculos/',
     '',
     '# Exclusión de portales protegidos, flujos transaccionales y utilidades internas',

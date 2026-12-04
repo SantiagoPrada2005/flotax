@@ -32,6 +32,20 @@ if (existsSync(join(REPO_ROOT, 'public', 'robots.txt'))) {
   errors.push('public/robots.txt debe permanecer eliminado; usar src/pages/robots.txt.ts.');
 }
 
+// 1b. Verificar endpoint /llms.txt y ausencia de inline styles en shell SSR
+if (!existsSync(join(REPO_ROOT, 'src', 'pages', 'llms.txt.ts'))) {
+  errors.push('Falta src/pages/llms.txt.ts para cobertura GEO.');
+}
+for (const shellRel of [
+  'src/layouts/LayoutApp.astro',
+  'src/components/navigation/PwaBootSplash.astro',
+]) {
+  const shellContent = readFileSync(join(REPO_ROOT, shellRel), 'utf8');
+  if (/\sstyle=/.test(shellContent)) {
+    errors.push(`${shellRel}: contiene atributo style= inline prohibido en el shell SSR.`);
+  }
+}
+
 // 2. Verificar que src/lib/seo/ no hardcodee reviewCount literal
 for (const file of walkFiles(SEO_LIB_DIR, /\.ts$/)) {
   const content = readFileSync(file, 'utf8');

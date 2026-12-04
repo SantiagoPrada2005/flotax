@@ -45,6 +45,21 @@ const TACH_CELL_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
     pointer-events: none !important;
     transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
+  .flotax-cad-tach-cell {
+    clip-path: polygon(30% 0%, 100% 0%, 70% 100%, 0% 100%);
+  }
+  .flotax-cad-tach-cell:nth-child(1) { animation-delay: 0ms; }
+  .flotax-cad-tach-cell:nth-child(2) { animation-delay: 110ms; }
+  .flotax-cad-tach-cell:nth-child(3) { animation-delay: 220ms; }
+  .flotax-cad-tach-cell:nth-child(4) { animation-delay: 330ms; }
+  .flotax-cad-tach-cell:nth-child(5) { animation-delay: 440ms; }
+  .flotax-cad-tach-cell:nth-child(6) { animation-delay: 550ms; }
+  .flotax-cad-tach-cell:nth-child(7) { animation-delay: 660ms; }
+  .flotax-cad-tach-cell:nth-child(8) { animation-delay: 770ms; }
+  .flotax-cad-tach-cell:nth-child(9) { animation-delay: 880ms; }
+  .flotax-cad-tach-cell:nth-child(10) { animation-delay: 990ms; }
+  .flotax-cad-tach-cell:nth-child(11) { animation-delay: 1100ms; }
+  .flotax-cad-tach-cell:nth-child(12) { animation-delay: 1210ms; }
 </style>
 
 <!-- Synchronous Detection Script (Runs in-stream before painting elements) -->
@@ -291,7 +306,6 @@ const TACH_CELL_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
       >
         {TACH_CELL_INDICES.map((idx) => (
           <span
-            style={`animation-delay: ${idx * 110}ms; clip-path: polygon(30% 0%, 100% 0%, 70% 100%, 0% 100%);`}
             class={`flotax-cad-tach-cell inline-block h-[10px] w-[16px] sm:w-[18px] ${
               idx < 8
                 ? 'bg-[#111827]'

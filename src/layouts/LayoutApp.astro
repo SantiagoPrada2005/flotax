@@ -24,6 +24,7 @@ interface Props {
   hideNav?: boolean | undefined;
   hideBottomNav?: boolean | undefined;
   navVariant?: 'admin' | 'client' | undefined;
+  preloadImage?: string | undefined;
 }
 
 const {
@@ -41,6 +42,7 @@ const {
   hideNav = false,
   hideBottomNav = false,
   navVariant = 'client',
+  preloadImage,
 } = Astro.props;
 
 const isAdmin = navVariant === 'admin';
@@ -69,7 +71,6 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
     esOscuroInicial ? "dark" : ""
   ]}
   data-theme={esOscuroInicial ? "dark" : "light"}
-  style={esOscuroInicial ? "background-color: #111827; color-scheme: dark;" : "background-color: #ededed; color-scheme: light;"}
   data-autenticado={Astro.locals.usuario ? 'true' : 'false'}
   data-has-sidebar={!hideNav && isAdmin ? 'true' : 'false'}
   data-portal-modo={Astro.locals.modoPortal}
@@ -87,6 +88,10 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
       content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content, viewport-fit=cover"
     />
     <meta name="theme-color" content={esOscuroInicial ? "#111827" : "#EDEDED"} />
+    <style is:inline>
+      html[data-theme="light"] { background-color: #ededed; color-scheme: light; }
+      html[data-theme="dark"], html.dark { background-color: #111827; color-scheme: dark; }
+    </style>
     <!-- Anti-FOUC Blocking Script (Ejecución síncrona en el primer byte antes de cualquier pintura) -->
     <script is:inline>
       (function() {
@@ -97,13 +102,9 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
           if (d) {
             html.classList.add('dark');
             html.setAttribute('data-theme', 'dark');
-            html.style.backgroundColor = '#111827';
-            html.style.colorScheme = 'dark';
           } else {
             html.classList.remove('dark');
             html.setAttribute('data-theme', 'light');
-            html.style.backgroundColor = '#ededed';
-            html.style.colorScheme = 'light';
           }
           var metaTc = document.querySelector('meta[name="theme-color"]');
           if (metaTc) metaTc.setAttribute('content', d ? '#111827' : '#EDEDED');
@@ -125,6 +126,9 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
     <!-- Tipografías críticas locales precargadas -->
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+    {preloadImage && (
+      <link rel="preload" as="image" href={preloadImage} fetchpriority="high" />
+    )}
     <SeoHead
       title={title}
       description={description}
@@ -156,8 +160,6 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
           const html = document.documentElement;
           html.classList.toggle('dark', oscuro);
           html.setAttribute('data-theme', oscuro ? 'dark' : 'light');
-          html.style.backgroundColor = oscuro ? '#111827' : '#ededed';
-          html.style.colorScheme = oscuro ? 'dark' : 'light';
           const metaTc = document.querySelector('meta[name="theme-color"]');
           if (metaTc) metaTc.setAttribute('content', oscuro ? '#111827' : '#EDEDED');
           const lang = localStorage.getItem('flotax_lang');

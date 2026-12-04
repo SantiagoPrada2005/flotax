@@ -6,6 +6,13 @@
 export const CANONICAL_SITE_URL = 'https://flotax.innovaweb.pro';
 export const CANONICAL_HOSTNAME = 'flotax.innovaweb.pro';
 
+export const CANONICAL_BUSINESS_STREET = 'Av. El Poblado #10-45';
+export const CANONICAL_BUSINESS_CITY = 'Medellín';
+export const CANONICAL_BUSINESS_REGION = 'Antioquia';
+export const CANONICAL_BUSINESS_ADDRESS = `${CANONICAL_BUSINESS_STREET}, ${CANONICAL_BUSINESS_CITY}, ${CANONICAL_BUSINESS_REGION}, Colombia`;
+export const CANONICAL_BUSINESS_PHONE = '+57 300 450 8890';
+export const CANONICAL_BUSINESS_PHONE_TEL = '+573004508890';
+
 export const DEFAULT_OG_IMAGE_PATH = '/images/landing/og-flotax.jpg';
 export const DEFAULT_OG_IMAGE_WIDTH = 1200;
 export const DEFAULT_OG_IMAGE_HEIGHT = 630;

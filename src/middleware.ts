@@ -41,6 +41,53 @@ function isProtectedRoute(pathname: string): boolean {
 
 const AUTH_PAGES = ['/login', '/registro'];
 
+interface CacheStorageConDefault extends CacheStorage {
+  readonly default?: Cache;
+}
+
+const RUTAS_EDGE_CACHE_EXACTAS: ReadonlySet<string> = new Set([
+  '/',
+  '/para-patios',
+  '/requisitos',
+  '/preguntas-frecuentes',
+  '/privacidad',
+  '/terminos',
+  '/sedes',
+]);
+
+function esRutaCacheableEdgeSeo(pathname: string): boolean {
+  const normalizada = pathname === '/' ? '/' : pathname.replace(/\/+$/, '') || '/';
+  return RUTAS_EDGE_CACHE_EXACTAS.has(normalizada) || normalizada.startsWith('/alquiler/');
+}
+
+function obtenerEdgeCacheSeo(): Cache | null {
+  if (typeof caches === 'undefined') return null;
+  const storage: CacheStorageConDefault = caches;
+  return storage.default ?? null;
+}
+
+function esPeticionAnonimaCacheableSeo(context: Parameters<Parameters<typeof defineMiddleware>[0]>[0]): boolean {
+  if (!import.meta.env.PROD) return false;
+  if (context.request.method !== 'GET') return false;
+  if (context.url.search !== '') return false;
+  if (!esEntornoIndexable(context.url, env.APP_ENV)) return false;
+  if (!esRutaCacheableEdgeSeo(context.url.pathname)) return false;
+  if (context.request.headers.get('sec-ch-prefers-color-scheme') === 'dark') return false;
+
+  const cookieHeader = context.request.headers.get('cookie') ?? '';
+  if (
+    cookieHeader.includes('better-auth.session_token') ||
+    cookieHeader.includes('movix_local_captacion') ||
+    cookieHeader.includes('movix_local_activo') ||
+    cookieHeader.includes('flotax_theme') ||
+    cookieHeader.includes('flotax_lang')
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 function isAuthPage(pathname: string): boolean {
   return AUTH_PAGES.some(
     (page) => pathname === page || pathname.startsWith(`${page}/`)
@@ -90,6 +137,25 @@ export const onRequest = defineMiddleware(async (context, next) => {
       import.meta.env.PROD ? 'produccion' : 'desarrollo'
     );
     aplicarCabecerasRobots(response);
+
+    if (
+      edgeCacheSeo &&
+      edgeCacheKey &&
+      response.status === 200 &&
+      (response.headers.get('content-type') ?? '').toLowerCase().includes('text/html') &&
+      !response.headers.has('Set-Cookie')
+    ) {
+      response.headers.set(
+        'Cache-Control',
+        'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+      );
+      try {
+        await edgeCacheSeo.put(edgeCacheKey, response.clone());
+      } catch {
+        // Mejor esfuerzo: no fallar si Cache API rechaza escritura
+      }
+    }
+
     return response;
   };
 
@@ -106,7 +172,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.url.pathname === '/sw.js' ||
     context.url.pathname === '/apple-touch-icon.png' ||
     context.url.pathname === '/robots.txt' ||
-    context.url.pathname === '/sitemap.xml'
+    context.url.pathname === '/sitemap.xml' ||
+    context.url.pathname === '/llms.txt'
   ) {
     return await next();
   }
@@ -115,6 +182,27 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // delegar directamente a su handler para procesar sign-in, OTP, callbacks, etc.
   if (context.url.pathname.startsWith('/api/auth')) {
     return await next();
+  }
+
+  // 3.1 Caché perimetral Cloudflare para visitantes anónimos y rastreadores en páginas públicas SEO
+  const usarEdgeCacheSeo = esPeticionAnonimaCacheableSeo(context);
+  const edgeCacheSeo = usarEdgeCacheSeo ? obtenerEdgeCacheSeo() : null;
+  const edgeCacheKey =
+    edgeCacheSeo !== null
+      ? new Request(new URL(context.url.pathname, context.url.origin).toString(), {
+          method: 'GET',
+        })
+      : null;
+
+  if (edgeCacheSeo && edgeCacheKey) {
+    try {
+      const cachedHtml = await edgeCacheSeo.match(edgeCacheKey);
+      if (cachedHtml) {
+        return cachedHtml;
+      }
+    } catch {
+      // Continuar con renderizado SSR si Cache API no está disponible
+    }
   }
 
   // Resolver cookie de captación perimetral incluso si D1 no está presente (entorno memoria)

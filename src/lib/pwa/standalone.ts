@@ -23,6 +23,7 @@ const NON_SPA_EXACT_PATHS: ReadonlyArray<string> = [
   '/apple-touch-icon.png',
   '/robots.txt',
   '/sitemap.xml',
+  '/llms.txt',
 ];
 
 /**

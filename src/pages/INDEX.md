@@ -30,6 +30,7 @@
 | [`error.astro`](./error.astro) | Fallback `/error` | Redirección defensiva hacia `/login` preservando query params | `Astro.redirect` |
 | [`home.astro`](./home.astro) | Router `/home` | Enrutador inteligente por rol hacia `/admin` o `/catalogo` | `Astro.locals.usuario` |
 | [`index.astro`](./index.astro) | Página raíz `/` | Onboarding y landing pública de FlotaX | `@/layouts/LayoutApp.astro` |
+| [`llms.txt.ts`](./llms.txt.ts) | TypeScript / JavaScript Module | - | - |
 | [`login.astro`](./login.astro) | Página `/login` | Flujo de acceso OTP / Google | `@/components/auth/LoginFlow` |
 | [`offline.astro`](./offline.astro) | Página `/offline` | Vista de modo autónomo sin conexión a internet con sonar, auto-ping y rutas en caché | `@/components/navigation/FlotaxErrorStateIsland` |
 | [`para-patios.astro`](./para-patios.astro) | Page / Navigation Route | Astro Template | - |

@@ -429,6 +429,7 @@ export default function VehicleStudioShowcase({
         <div className="pt-2 grid grid-cols-1 gap-3">
           <a
             href={`/alquilar/${vehiculo.id}`}
+            rel="nofollow"
             onClick={() => triggerHaptic(8)}
             className="fx-press min-h-[48px] inline-flex items-center justify-center rounded-full bg-white border border-[#9CA3AF]/60 px-4 py-3 text-xs sm:text-sm font-extrabold text-[#111827] hover:bg-[#EDEDED]/60 transition-colors dark:bg-[#111827] dark:border-white/20 dark:text-[#EDEDED] dark:hover:bg-white/10"
           >

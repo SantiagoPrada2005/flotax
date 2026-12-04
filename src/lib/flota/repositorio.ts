@@ -619,3 +619,87 @@ export async function darDeBajaVehiculo(
     return false;
   }
 }
+
+/**
+ * Selecciona una muestra diversificada y deduplicada por `marca + modelo` para la landing principal.
+ * Garantiza representación por categoría sin inflar el payload HTML SSR.
+ */
+export function seleccionarDestacadosLanding(
+  lista: readonly VehiculoItem[],
+  limite = 6
+): VehiculoItem[] {
+  if (lista.length === 0 || limite <= 0) return [];
+
+  const elegibles = lista.filter((v) => v.estado !== 'FUERA_SERVICIO');
+  const pool = elegibles.length > 0 ? elegibles : [...lista];
+  const seleccionados: VehiculoItem[] = [];
+  const idsVistos = new Set<string>();
+  const modelosVistos = new Set<string>();
+
+  const claveModelo = (v: VehiculoItem) =>
+    `${v.marca.trim().toLowerCase()}::${v.modelo.trim().toLowerCase()}`;
+
+  const intentarAgregar = (v: VehiculoItem, exigirModeloUnico: boolean): boolean => {
+    if (seleccionados.length >= limite) return false;
+    if (idsVistos.has(v.id)) return false;
+    const mk = claveModelo(v);
+    if (exigirModeloUnico && modelosVistos.has(mk)) return false;
+    idsVistos.add(v.id);
+    modelosVistos.add(mk);
+    seleccionados.push(v);
+    return true;
+  };
+
+  // 1. Primera pasada: priorizar al menos 1 unidad por categoría visible
+  const categoriasOrden = ['SUV', 'SEDAN', 'MOTO', 'PATINETA', 'UTILITARIO'] as const;
+  for (const cat of categoriasOrden) {
+    const match = pool.find(
+      (v) => v.categoria === cat && !modelosVistos.has(claveModelo(v))
+    );
+    if (match) {
+      intentarAgregar(match, true);
+    }
+  }
+
+  // 2. Segunda pasada: completar hasta `limite` con modelos únicos (sin repetir modelo en la landing)
+  for (const v of pool) {
+    if (seleccionados.length >= limite) break;
+    intentarAgregar(v, true);
+  }
+
+  return seleccionados;
+}
+
+/**
+ * Consulta liviana exclusiva para la landing `/` sin joins pesados de reservas/mantenimiento/galería.
+ */
+export async function listarVehiculosDestacadosLanding(
+  db?: AppDb,
+  limite = 6
+): Promise<{ vehiculos: VehiculoItem[]; totalFlota: number }> {
+  if (!db) {
+    return { vehiculos: [], totalFlota: 0 };
+  }
+
+  try {
+    const rows = await db
+      .select()
+      .from(vehiculos)
+      .where(
+        and(
+          eq(vehiculos.activo, true),
+          ne(vehiculos.estado, 'FUERA_SERVICIO')
+        )
+      )
+      .orderBy(desc(vehiculos.destacado), desc(vehiculos.creadoEn));
+
+    const items = rows.map(mapD1ToVehiculoItem);
+    return {
+      vehiculos: seleccionarDestacadosLanding(items, limite),
+      totalFlota: items.length,
+    };
+  } catch (error) {
+    logFalloD1('vehiculos.landingDestacados', error, {});
+    return { vehiculos: [], totalFlota: 0 };
+  }
+}

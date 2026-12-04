@@ -5,6 +5,7 @@ import type { VehiculoItem, CategoriaVehiculo } from '@/lib/flota/types';
 
 export interface LandingFleetShowcaseIslandProps {
   initialVehiculos?: VehiculoItem[];
+  totalFlota?: number;
 }
 
 interface CategoryOption {
@@ -64,6 +65,7 @@ const DEFAULT_PREVIEW_VEHICLES: VehiculoItem[] = FLOTA_CANONICA;
 
 export default function LandingFleetShowcaseIsland({
   initialVehiculos,
+  totalFlota,
 }: LandingFleetShowcaseIslandProps) {
   const [selectedCategory, setSelectedCategory] = useState<CategoriaVehiculo | 'TODOS'>('TODOS');
 
@@ -72,6 +74,7 @@ export default function LandingFleetShowcaseIsland({
       ? initialVehiculos
       : DEFAULT_PREVIEW_VEHICLES;
   }, [initialVehiculos]);
+  const totalCatalogo = totalFlota && totalFlota > 0 ? totalFlota : pool.length;
 
   // Filtrado reactivo por categoría (vista general Todos sin filtrar por destacados)
   const filteredVehicles = useMemo(() => {
@@ -96,20 +99,22 @@ export default function LandingFleetShowcaseIsland({
       <div className="w-full flex flex-col md:flex-row md:items-end justify-between gap-6 md:gap-10">
         <div className="max-w-xl">
           <h2 className="text-3xl sm:text-4xl md:text-[42px] font-medium text-[#111827] dark:text-[#EDEDED] tracking-tight leading-[1.12]">
-            Vehículos en patio:
-            <span className="block text-[#111827] dark:text-[#EDEDED]">Muévete con total libertad</span>
+            Alquiler de carros, SUVs y motos en patio
+            <span className="block text-[#4B5563] dark:text-[#9CA3AF] text-2xl sm:text-3xl mt-1">
+              Muévete con total libertad en Colombia
+            </span>
           </h2>
         </div>
 
         <div className="max-w-md flex flex-col gap-2.5">
           <p className="text-sm sm:text-base text-[#4B5563] dark:text-[#9CA3AF] leading-relaxed">
-            Elige la categoría o explora las 3 sugerencias listas en patio con peritaje pericial fotográfico y seguro incluido.
+            Elige la categoría o explora unidades verificadas en patio con peritaje fotográfico digital y tarifas claras por día.
           </p>
           <a
             href="/catalogo"
             className="fx-press relative inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#EDEDED] hover:text-[#4B5563] dark:hover:text-white w-fit after:absolute after:-top-1.5 after:-bottom-[22px] after:inset-x-0 after:content-['']"
           >
-            <span>Ver catálogo completo ({pool.length})</span>
+            <span>Ver catálogo completo ({totalCatalogo})</span>
             <span aria-hidden="true">→</span>
           </a>
         </div>
@@ -218,7 +223,7 @@ export default function LandingFleetShowcaseIsland({
                       <div className="flex items-center gap-1.5 min-w-0">
                         <Users className="w-4 h-4 text-[#4B5563] dark:text-[#9CA3AF] shrink-0" strokeWidth={1.8} />
                         <span className="font-medium truncate">
-                          {v.capacidadPasajeros} puestos
+                          {v.capacidadPasajeros} pasajeros
                         </span>
                       </div>
 
@@ -263,6 +268,7 @@ export default function LandingFleetShowcaseIsland({
 
                       <a
                         href={`/alquilar/${v.id}`}
+                        rel="nofollow"
                         className="flex-1 h-11 flex items-center justify-center gap-1.5 rounded-full bg-[#111827] dark:bg-white hover:bg-[#1F2937] dark:hover:bg-[#EDEDED] text-white dark:text-[#111827] text-xs sm:text-sm font-semibold fx-press"
                       >
                         <span>Alquilar</span>

@@ -4,6 +4,10 @@ import type { PoliticaLocalSelect } from '@/db/schema';
 import type { ResumenCalificacionSeo } from './ratings';
 import type { FaqSeoItem } from './faqs';
 import {
+  CANONICAL_BUSINESS_CITY,
+  CANONICAL_BUSINESS_PHONE,
+  CANONICAL_BUSINESS_REGION,
+  CANONICAL_BUSINESS_STREET,
   CANONICAL_SITE_URL,
   DEFAULT_OG_IMAGE_HEIGHT,
   DEFAULT_OG_IMAGE_PATH,
@@ -152,6 +156,14 @@ export function buildAutoRentalSchema(
       areaServed: {
         '@type': 'Country',
         name: 'Colombia',
+      },
+      telephone: CANONICAL_BUSINESS_PHONE,
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: CANONICAL_BUSINESS_STREET,
+        addressLocality: CANONICAL_BUSINESS_CITY,
+        addressRegion: CANONICAL_BUSINESS_REGION,
+        addressCountry: 'CO',
       },
       parentOrganization: {
         '@id': `${base}/#organization`,

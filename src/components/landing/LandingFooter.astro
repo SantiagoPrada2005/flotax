@@ -1,5 +1,10 @@
 ---
 import FlotaxIsotype from '../ui/FlotaxIsotype.astro';
+import {
+  CANONICAL_BUSINESS_ADDRESS,
+  CANONICAL_BUSINESS_PHONE,
+  CANONICAL_BUSINESS_PHONE_TEL,
+} from '@/lib/seo';
 
 interface Props {
   user?: {
@@ -41,6 +46,16 @@ const { user = null } = Astro.props;
           <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true"></span>
           <span>Red de patios operativa 24/7 en tiempo real</span>
         </div>
+
+        <address class="not-italic flex flex-col gap-1 text-xs sm:text-sm text-[#4B5563] dark:text-[#9CA3AF] pt-1">
+          <span>Sede principal: {CANONICAL_BUSINESS_ADDRESS}</span>
+          <a
+            href={`tel:${CANONICAL_BUSINESS_PHONE_TEL}`}
+            class="font-medium text-[#111827] dark:text-[#EDEDED] hover:text-[#4B5563] dark:hover:text-white transition-colors w-fit"
+          >
+            Teléfono: {CANONICAL_BUSINESS_PHONE}
+          </a>
+        </address>
       </div>
 
       <!-- Col 2: Categorías de Flota -->

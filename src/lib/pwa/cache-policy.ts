@@ -50,6 +50,7 @@ const RUTAS_EXCLUIDAS: readonly string[] = [
   '/manifest.webmanifest',
   '/robots.txt',
   '/sitemap.xml',
+  '/llms.txt',
   '/favicon.svg',
   '/apple-touch-icon.png',
 ];

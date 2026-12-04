@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 
 const CACHE_CONTROL_PUBLICO =
-  'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
+  'public, max-age=2592000, s-maxage=31536000, stale-while-revalidate=604800';
 const CACHE_CONTROL_PRIVADO = 'private, max-age=3600';
 
 interface CacheStorageConDefault extends CacheStorage {

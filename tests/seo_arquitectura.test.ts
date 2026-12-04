@@ -18,10 +18,12 @@ import {
   generarRobotsTxt,
   generarSitemapXml,
 } from '../src/lib/seo/sitemap.ts';
+import { generarLlmsTxt } from '../src/lib/seo/llms.ts';
 import {
   calcularSegmentosActivosSeo,
   normalizarSlugCiudad,
 } from '../src/lib/seo/taxonomia.ts';
+import { seleccionarDestacadosLanding } from '../src/lib/flota/repositorio.ts';
 import { resolverPoliticaCacheHtml } from '../src/lib/pwa/cache-policy.ts';
 import type { VehiculoItem } from '../src/lib/flota/types.ts';
 import type { LocalPublicoContexto } from '../src/lib/flota/locales-captacion.ts';
@@ -114,8 +116,28 @@ describe('robots.txt y sitemap.xml', () => {
 
     const prodTxt = generarRobotsTxt('https://flotax.innovaweb.pro/robots.txt', 'development');
     assert.ok(prodTxt.includes('Allow: /api/multimedia/vehiculos/'));
+    assert.ok(prodTxt.includes('Allow: /llms.txt'));
     assert.ok(prodTxt.includes('Disallow: /admin/'));
     assert.ok(prodTxt.includes('Sitemap: https://flotax.innovaweb.pro/sitemap.xml'));
+  });
+
+  test('generarLlmsTxt genera índice GEO válido con NAP sin exponer correos', () => {
+    const locales = [crearLocalPrueba()];
+    const vehiculos = [crearVehiculoPrueba()];
+    const seg = calcularSegmentosActivosSeo(vehiculos, locales);
+    const llms = generarLlmsTxt({
+      siteUrl: CANONICAL_SITE_URL,
+      categorias: seg.categorias,
+      ciudades: seg.ciudades,
+      locales,
+      totalVehiculos: vehiculos.length,
+    });
+
+    assert.ok(llms.startsWith('# FlotaX'));
+    assert.ok(llms.includes('https://flotax.innovaweb.pro/alquiler/suvs'));
+    assert.ok(llms.includes('https://flotax.innovaweb.pro/c/patio-poblado'));
+    assert.ok(llms.includes('+57 300 450 8890'));
+    assert.equal(/@[a-z0-9.-]+\.[a-z]{2,}/i.test(llms), false);
   });
 
   test('generarSitemapXml escapa entidades XML y serializa image:image', () => {
@@ -223,6 +245,10 @@ describe('Schema.org JSON-LD sin spam', () => {
     assert.ok(schema.geo);
     assert.ok(schema.openingHoursSpecification);
     assert.ok(schema.areaServed);
+
+    const globalSchema = buildAutoRentalSchema(CANONICAL_SITE_URL);
+    assert.equal(globalSchema.telephone, '+57 300 450 8890');
+    assert.ok(globalSchema.address);
   });
 });
 
@@ -252,5 +278,19 @@ describe('Taxonomía programática anti-thin-content y caché', () => {
     const b2b = resolverPoliticaCacheHtml('/para-patios');
     assert.ok(alq && alq !== 'no-store' && alq.ttlSegundos === 30);
     assert.ok(b2b && b2b !== 'no-store' && b2b.ttlSegundos === 60);
+    assert.equal(resolverPoliticaCacheHtml('/llms.txt'), null);
+  });
+
+  test('seleccionarDestacadosLanding deduplica modelos y diversifica categorías', () => {
+    const lista = [
+      crearVehiculoPrueba({ id: 's1', marca: 'Mazda', modelo: 'CX-30', categoria: 'SUV' }),
+      crearVehiculoPrueba({ id: 's2', marca: 'Mazda', modelo: 'CX-30', categoria: 'SUV' }),
+      crearVehiculoPrueba({ id: 'm1', marca: 'Yamaha', modelo: 'MT-03', categoria: 'MOTO' }),
+      crearVehiculoPrueba({ id: 'c1', marca: 'Mazda', modelo: '3', categoria: 'SEDAN' }),
+      crearVehiculoPrueba({ id: 'p1', marca: 'Striker', modelo: 'X', categoria: 'PATINETA' }),
+    ];
+    const seleccion = seleccionarDestacadosLanding(lista, 6);
+    assert.equal(seleccion.length, 4);
+    assert.equal(new Set(seleccion.map((v) => `${v.marca}-${v.modelo}`)).size, 4);
   });
 });

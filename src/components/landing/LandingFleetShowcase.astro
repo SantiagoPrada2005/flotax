@@ -1,12 +1,12 @@
 ---
 // src/components/landing/LandingFleetShowcase.astro
 import LandingFleetShowcaseIsland from './LandingFleetShowcaseIsland';
-import { listarVehiculos } from '@/lib/flota';
+import { listarVehiculosDestacadosLanding } from '@/lib/flota';
 import { env } from 'cloudflare:workers';
 import { getDb } from '@/lib/db';
 
 const db = env.DB ? getDb(env.DB) : undefined;
-const vehiculos = await listarVehiculos(db);
+const { vehiculos, totalFlota } = await listarVehiculosDestacadosLanding(db, 6);
 ---
 
 <section
@@ -18,6 +18,10 @@ const vehiculos = await listarVehiculos(db);
   <div id="categorias" class="absolute -top-20 left-0 pointer-events-none"></div>
 
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <LandingFleetShowcaseIsland client:visible initialVehiculos={vehiculos} />
+    <LandingFleetShowcaseIsland
+      client:visible
+      initialVehiculos={vehiculos}
+      totalFlota={totalFlota}
+    />
   </div>
 </section>

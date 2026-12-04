@@ -14,6 +14,7 @@
 :root,
 html[data-theme="light"] {
   color-scheme: light;
+  background-color: #ededed;
   --fx-bg-canvas: #ededed;
   --fx-bg-surface: #ffffff;
   --fx-bg-surface-subtle: #f9fafb;
@@ -93,6 +94,7 @@ html[data-theme="light"] {
 html.dark,
 html[data-theme="dark"] {
   color-scheme: dark;
+  background-color: #111827;
   --fx-bg-canvas: #111827;
   --fx-bg-surface: #1f2937;
   --fx-bg-surface-subtle: #111827;

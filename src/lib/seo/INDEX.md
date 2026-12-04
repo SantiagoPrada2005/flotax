@@ -11,6 +11,7 @@
 | [`faqs.ts`](./faqs.ts) | TypeScript / JavaScript Module | - | - |
 | [`index.ts`](./index.ts) | Barril de Re-exportación | `buildAutoRentalSchema`, `buildVehicleProductSchema`, `buildBreadcrumbSchema` | [`./schema.ts`](./schema.ts) |
 | [`legal-content.ts`](./legal-content.ts) | TypeScript / JavaScript Module | - | - |
+| [`llms.ts`](./llms.ts) | TypeScript / JavaScript Module | - | - |
 | [`ratings.ts`](./ratings.ts) | TypeScript / JavaScript Module | - | - |
 | [`schema.ts`](./schema.ts) | Constructores de Esquema | `buildAutoRentalSchema`, `buildVehicleProductSchema`, `buildBreadcrumbSchema` | [`@/lib/flota/types`](../flota/types.ts) |
 | [`sitemap.ts`](./sitemap.ts) | TypeScript / JavaScript Module | - | - |

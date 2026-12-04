@@ -10,6 +10,9 @@ export default defineConfig({
   output: 'server',
   adapter: cloudflare(),
   integrations: [react()],
+  build: {
+    inlineStylesheets: 'always',
+  },
   prefetch: {
     prefetchAll: false,
     defaultStrategy: 'hover',
