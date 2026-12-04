@@ -148,9 +148,11 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
       import {
         initHorizontalPageTransitions,
         initInstantNavigationCache,
+        initIntentPrefetch,
       } from '@/lib/pwa';
 
       initInstantNavigationCache();
+      initIntentPrefetch();
       initHorizontalPageTransitions();
 
       const sincronizarTema = () => {

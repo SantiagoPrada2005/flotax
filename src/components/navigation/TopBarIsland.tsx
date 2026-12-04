@@ -212,7 +212,7 @@ export default function TopBarIsland({
             {/* Marca compacta estilo referencia */}
             <a
               href={brandHref}
-              data-astro-prefetch="tap"
+              data-flotax-prefetch="intent"
               onPointerDown={triggerHaptic}
               className={`ios-press-bounce inline-flex min-h-[44px] items-center gap-2 rounded-xl pr-2 text-[#111827] dark:text-[#EDEDED] transition-opacity hover:opacity-85 ${
                 isAdminVariant ? 'md:hidden' : 'flex'

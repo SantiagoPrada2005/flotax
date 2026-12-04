@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createSmartPoller } from '@/lib/requests';
 import {
   DEFAULT_TIEMPOS_ALQUILER_PROCESO,
   resolverYOrdenarAlquileres,
@@ -258,25 +259,43 @@ export default function AlquilerEnProcesoCard({
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(
     () => new Set<string>()
   );
+  const etagRef = useRef<string | null>(null);
 
   useEffect(() => {
     setRawAlquileres(initialAlquileres);
+    etagRef.current = null;
   }, [initialAlquileres]);
 
   useEffect(() => {
-    let activeController: AbortController | null = null;
-    const consultar = async () => {
-      activeController?.abort();
-      const controller = new AbortController();
-      activeController = controller;
-      try {
+    const poller = createSmartPoller({
+      intervalMs: pollingIntervalMs,
+      maxBackoffMs: Math.max(pollingIntervalMs * 8, 240_000),
+      minFocusRefetchMs: 15_000,
+      run: async (signal) => {
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (etagRef.current) {
+          headers['If-None-Match'] = etagRef.current;
+        }
+
         const res = await fetch(endpointUrl, {
           method: 'GET',
-          headers: { Accept: 'application/json' },
+          headers,
           cache: 'no-store',
-          signal: controller.signal,
+          signal,
         });
-        if (!res.ok) return;
+
+        if (res.status === 304) {
+          return true;
+        }
+        if (!res.ok) {
+          return false;
+        }
+
+        const nuevoEtag = res.headers.get('etag');
+        if (nuevoEtag) {
+          etagRef.current = nuevoEtag;
+        }
+
         const payload: unknown = await res.json();
         if (typeof payload === 'object' && payload !== null && 'alquileres' in payload && Array.isArray(payload.alquileres)) {
           setRawAlquileres(payload.alquileres);
@@ -295,14 +314,13 @@ export default function AlquilerEnProcesoCard({
             });
           }
         }
-      } catch {
-        // Conserva último estado en caso de red intermitente
-      }
-    };
-    const id = window.setInterval(() => void consultar(), pollingIntervalMs);
+        return true;
+      },
+    });
+
+    poller.start();
     return () => {
-      window.clearInterval(id);
-      activeController?.abort();
+      poller.stop();
     };
   }, [endpointUrl, pollingIntervalMs]);
 

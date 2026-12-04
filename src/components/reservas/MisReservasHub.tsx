@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react
 import { actions } from 'astro:actions';
 import { navigate } from 'astro:transitions/client';
 import { Select } from '@/components/ui/Select';
+import { clienteQueryCache } from '@/lib/requests';
 import {
   ENCABEZADOS_SEMANA_EDITORIAL,
   POLITICA_OPERATIVA_DEFECTO,
@@ -364,13 +365,20 @@ export default function MisReservasHub({
 
     busquedaDebounceRef.current = window.setTimeout(async () => {
       try {
-        const res = await actions.reservas.buscarClientesLocal({ query: limpio });
+        const claveClientes = `clientes:buscar:${limpio.toLowerCase()}`;
+        const clientes = await clienteQueryCache.fetch(
+          claveClientes,
+          async () => {
+            const res = await actions.reservas.buscarClientesLocal({ query: limpio });
+            if (!res.data?.ok || !res.data.clientes) {
+              throw new Error('Error buscando clientes');
+            }
+            return res.data.clientes;
+          },
+          { staleTimeMs: 30_000, swrTimeMs: 60_000 }
+        );
         if (seq !== busquedaSeqRef.current) return;
-        if (res.data?.ok && res.data.clientes) {
-          setClientesEncontrados(res.data.clientes);
-        } else {
-          setClientesEncontrados([]);
-        }
+        setClientesEncontrados(clientes);
       } catch {
         if (seq === busquedaSeqRef.current) {
           setClientesEncontrados([]);

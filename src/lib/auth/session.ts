@@ -1,8 +1,12 @@
 import type { RolSistema } from './rbac';
 import type { Permiso } from './permisos';
 import type { AppDb } from '@/lib/db';
+import type { KVNamespace } from '@cloudflare/workers-types';
 import { miembrosLocal, localesAlquiler } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
+
+const TTL_CACHE_LOCAL_ACTIVO_SEG = 60;
+const PREFIJO_CACHE_LOCAL_ACTIVO = 'flotax:session:local:';
 
 export interface LocalActivoSesion {
   id: string;
@@ -72,14 +76,56 @@ export function assertLocalActivo(
   }
 }
 
+function claveCacheLocalUsuario(usuarioId: string): string {
+  return `${PREFIJO_CACHE_LOCAL_ACTIVO}${usuarioId}`;
+}
+
+function claveVarianteLocal(
+  localIdSolicitado?: string | null,
+  localOrigenId?: string | null
+): string {
+  return `${localIdSolicitado?.trim() || '_'}|${localOrigenId?.trim() || '_'}`;
+}
+
+function esRegistroLocalActivoCacheado(
+  valor: unknown
+): valor is Record<string, LocalActivoSesion | null> {
+  return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+}
+
+function esEntradaLocalValida(
+  entrada: unknown
+): entrada is LocalActivoSesion | null {
+  if (entrada === null) return true;
+  if (typeof entrada !== 'object' || entrada === undefined) return false;
+  return (
+    'id' in entrada &&
+    typeof entrada.id === 'string' &&
+    'nombre' in entrada &&
+    typeof entrada.nombre === 'string' &&
+    'slug' in entrada &&
+    typeof entrada.slug === 'string' &&
+    'rol' in entrada &&
+    typeof entrada.rol === 'string'
+  );
+}
+
 /**
- * Resuelve el local activo de la sesión actual de un usuario.
- * Prioridad:
- * 1. Local explícitamente solicitado (cookie o header) si el usuario es miembro activo.
- * 2. Primer local activo donde el usuario sea miembro activo (empleado/dueño).
- * 3. Local de origen asignado al usuario si opera como cliente (rol USUARIO).
+ * Invalida todas las variantes cacheadas de local activo para un usuario en KV.
  */
-export async function resolveLocalActivo(
+export async function invalidarCacheLocalActivo(
+  kv: KVNamespace | undefined,
+  usuarioId: string
+): Promise<void> {
+  if (!kv || !usuarioId) return;
+  try {
+    await kv.delete(claveCacheLocalUsuario(usuarioId));
+  } catch {
+    // Best-effort: nunca interrumpir la mutación por un fallo transitorio de KV
+  }
+}
+
+async function resolveLocalActivoSinCache(
   db: AppDb,
   usuarioId: string,
   localOrigenId?: string | null,
@@ -212,6 +258,68 @@ export async function resolveLocalActivo(
   }
 
   return null;
+}
+
+/**
+ * Resuelve el local activo de la sesión actual de un usuario con caché corta en KV (60 s).
+ * Prioridad:
+ * 1. Local explícitamente solicitado (cookie o header) si el usuario es miembro activo.
+ * 2. Primer local activo donde el usuario sea miembro activo (empleado/dueño).
+ * 3. Local de origen asignado al usuario si opera como cliente (rol USUARIO).
+ */
+export async function resolveLocalActivo(
+  db: AppDb,
+  usuarioId: string,
+  localOrigenId?: string | null,
+  localIdSolicitado?: string | null,
+  kv?: KVNamespace
+): Promise<LocalActivoSesion | null> {
+  const variante = claveVarianteLocal(localIdSolicitado, localOrigenId);
+  const claveKv = claveCacheLocalUsuario(usuarioId);
+  let mapaPrevio: Record<string, LocalActivoSesion | null> = {};
+
+  if (kv) {
+    try {
+      const crudo = await kv.get(claveKv);
+      if (crudo) {
+        const parsed: unknown = JSON.parse(crudo);
+        if (esRegistroLocalActivoCacheado(parsed)) {
+          mapaPrevio = parsed;
+          if (Object.prototype.hasOwnProperty.call(parsed, variante)) {
+            const cached = parsed[variante];
+            if (esEntradaLocalValida(cached)) {
+              return cached;
+            }
+          }
+        }
+      }
+    } catch {
+      // Continuar hacia D1 ante fallo de lectura/parseo KV
+    }
+  }
+
+  const resuelto = await resolveLocalActivoSinCache(
+    db,
+    usuarioId,
+    localOrigenId,
+    localIdSolicitado
+  );
+
+  if (kv) {
+    try {
+      const siguienteMapa: Record<string, LocalActivoSesion | null> = {
+        ...mapaPrevio,
+        [variante]: resuelto,
+      };
+      await kv.put(claveKv, JSON.stringify(siguienteMapa), {
+        expirationTtl: TTL_CACHE_LOCAL_ACTIVO_SEG,
+      });
+    } catch {
+      // Best-effort: no bloquear si KV falla en escritura
+    }
+  }
+
+  return resuelto;
 }
 
 /**

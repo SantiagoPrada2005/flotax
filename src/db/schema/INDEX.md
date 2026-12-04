@@ -9,6 +9,7 @@
 | :--- | :--- | :--- | :--- |
 | [`auth.ts`](./auth.ts) | Esquema Drizzle | Tablas Better Auth (`user`, `session`, `account`, `verification`) | `drizzle-orm/sqlite-core` |
 | [`caja.ts`](./caja.ts) | Esquema Drizzle + Dominios | Tablas `cuentasFinancieras`, `movimientosCaja`, `sesionesCaja`, `depositosGarantia`, `auditoriaFinanciera`; enums financieros | `drizzle-orm/sqlite-core`, `./locales`, `./auth`, `./vehiculos` |
+| [`casos_disputa.ts`](./casos_disputa.ts) | TypeScript / JavaScript Module | - | - |
 | [`clientes_local.ts`](./clientes_local.ts) | Esquema Drizzle | Tabla `clientesLocal` (cartera de clientes por local) | `drizzle-orm/sqlite-core` |
 | [`contratos.ts`](./contratos.ts) | Esquema Drizzle + Dominios | Tabla `contratosAlquiler` (1:1 con `reservas`); enums `estadosPagoContrato`, `estadosContratoAlquiler`, `ContratoAlquilerSelect`, `ContratoAlquilerInsert` | `drizzle-orm/sqlite-core`, `./reservas`, `./locales`, `./vehiculos`, `./auth` |
 | [`documentos_vehiculo.ts`](./documentos_vehiculo.ts) | Esquema Drizzle + Dominios | Tabla `documentosVehiculo`; enum `tiposDocumentoVehiculo`, `DocumentoVehiculoSelect`, `DocumentoVehiculoInsert` | `drizzle-orm/sqlite-core`, `./locales`, `./vehiculos`, `./auth` |

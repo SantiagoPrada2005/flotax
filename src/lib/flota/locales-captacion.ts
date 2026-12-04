@@ -34,6 +34,26 @@ const registroLocalesMemoria = new Map<string, LocalPublicoContexto>([
   [LOCAL_CANONICO_DEFECTO.id, { ...LOCAL_CANONICO_DEFECTO }],
 ]);
 
+const TTL_CACHE_LOCAL_MS = 60_000;
+const cacheLocalesTtl = new Map<
+  string,
+  { readonly local: LocalPublicoContexto; readonly expiraEn: number }
+>();
+
+function guardarEnCacheLocalTtl(local: LocalPublicoContexto): void {
+  const expiraEn = Date.now() + TTL_CACHE_LOCAL_MS;
+  const copia = { ...local };
+  cacheLocalesTtl.set(local.id, { local: copia, expiraEn });
+  const slugNormalizado = normalizarSlugLocal(local.slug);
+  if (slugNormalizado) {
+    cacheLocalesTtl.set(slugNormalizado, { local: copia, expiraEn });
+  }
+}
+
+export function limpiarCacheLocalesMemoria(): void {
+  cacheLocalesTtl.clear();
+}
+
 export function normalizarSlugLocal(raw: string): string {
   return raw
     .toLowerCase()
@@ -47,11 +67,12 @@ export function normalizarSlugLocal(raw: string): string {
 
 export function registrarLocalEnMemoria(local: LocalPublicoContexto): void {
   registroLocalesMemoria.set(local.id, { ...local });
+  guardarEnCacheLocalTtl(local);
 }
 
 /**
  * Busca un local activo por su `slug` comercial o por su `id` único.
- * Consulta primero Cloudflare D1 y mantiene sincronizado el registro en memoria.
+ * Consulta primero la caché TTL en memoria del isolate (60 s), luego D1.
  */
 export async function obtenerLocalPorSlugOId(
   identificador: string,
@@ -60,6 +81,14 @@ export async function obtenerLocalPorSlugOId(
   const limpio = identificador.trim();
   if (!limpio) return null;
   const slugNormalizado = normalizarSlugLocal(limpio);
+
+  const ahora = Date.now();
+  const entradaCache =
+    cacheLocalesTtl.get(limpio) ??
+    (slugNormalizado ? cacheLocalesTtl.get(slugNormalizado) : undefined);
+  if (entradaCache && ahora < entradaCache.expiraEn) {
+    return { ...entradaCache.local };
+  }
 
   if (db) {
     try {
@@ -101,7 +130,8 @@ export async function obtenerLocalPorSlugOId(
           telefono: encontrado.telefono ?? null,
         };
         registroLocalesMemoria.set(ctx.id, ctx);
-        return ctx;
+        guardarEnCacheLocalTtl(ctx);
+        return { ...ctx };
       }
     } catch (error) {
       // Fallback transparente a memoria si la tabla no responde
@@ -318,6 +348,11 @@ export async function actualizarConfigCatalogoLocal(
   };
 
   registroLocalesMemoria.set(localId, actualizado);
+  const slugAnterior = normalizarSlugLocal(previo.slug);
+  if (slugAnterior && slugAnterior !== slugLimpio) {
+    cacheLocalesTtl.delete(slugAnterior);
+  }
+  guardarEnCacheLocalTtl(actualizado);
   if (localId === LOCAL_CANONICO_DEFECTO.id) {
     LOCAL_CANONICO_DEFECTO.slug = actualizado.slug;
     LOCAL_CANONICO_DEFECTO.nombre = actualizado.nombre;

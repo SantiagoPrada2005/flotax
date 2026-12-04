@@ -1,14 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { actions } from 'astro:actions';
 import type { NotificacionSelect } from '@/db/schema';
+import { clienteQueryCache, createSmartPoller } from '@/lib/requests';
 
 const CLAVE_CONTADOR = 'flotax:notificaciones:no-leidas';
 const CLAVE_ULTIMO_SONDEO = 'flotax:notificaciones:ts';
+const KEY_CACHE_CONTADOR = 'notificaciones:contador';
+const PREFIJO_CACHE_LISTA = 'notificaciones:lista:';
 const INTERVALO_SONDEO_MS = 60_000;
 const THROTTLE_MONTAJE_MS = 30_000;
 const TAMANO_PAGINA = 20;
 
 export type FiltroNotificaciones = 'todas' | 'sin-leer';
+
+interface PaginaNotificacionesCache {
+  readonly items: NotificacionSelect[];
+  readonly siguienteCursor: string | null;
+}
+
+function keyListaNotificaciones(filtro: FiltroNotificaciones): string {
+  return `${PREFIJO_CACHE_LISTA}${filtro}`;
+}
 
 function lecturaRecienteDisponible(): boolean {
   try {
@@ -19,62 +31,114 @@ function lecturaRecienteDisponible(): boolean {
   }
 }
 
+function persistirContadorEnSession(total: number): void {
+  try {
+    sessionStorage.setItem(CLAVE_CONTADOR, String(total));
+    sessionStorage.setItem(CLAVE_ULTIMO_SONDEO, String(Date.now()));
+  } catch {
+    /* almacenamiento no disponible: se ignora */
+  }
+}
+
 /**
- * Contador de no leídas para la campana. Se refresca al volver a la pestaña,
- * cada 60 s mientras está visible y cuando el Service Worker avisa de un push nuevo.
- * Evita peticiones duplicadas durante navegaciones SPA consecutivas dentro de 30 s.
+ * Contador de no leídas para la campana y /notificaciones.
+ * Comparte estado en RAM mediante `clienteQueryCache` (singleflight entre islas)
+ * y usa `createSmartPoller` con pausa en segundo plano, backoff y escucha push del SW.
  */
 export function useContadorNotificaciones(habilitado: boolean) {
-  const [contador, setContador] = useState(0);
+  const [contador, setContadorEstado] = useState<number>(
+    () => clienteQueryCache.get<number>(KEY_CACHE_CONTADOR) ?? 0
+  );
 
-  const refrescar = useCallback(async () => {
-    const { data } = await actions.notificaciones.contarNoLeidas();
-    if (!data) return;
-    setContador(data.total);
-    try {
-      sessionStorage.setItem(CLAVE_CONTADOR, String(data.total));
-      sessionStorage.setItem(CLAVE_ULTIMO_SONDEO, String(Date.now()));
-    } catch {
-      /* almacenamiento no disponible: se ignora */
-    }
+  const setContador = useCallback((valor: number) => {
+    const seguro = Math.max(0, valor);
+    clienteQueryCache.set<number>(KEY_CACHE_CONTADOR, seguro);
+    setContadorEstado(seguro);
+    persistirContadorEnSession(seguro);
+  }, []);
+
+  const refrescar = useCallback(async (force = true): Promise<void> => {
+    const total = await clienteQueryCache.fetch<number>(
+      KEY_CACHE_CONTADOR,
+      async () => {
+        const { data, error } = await actions.notificaciones.contarNoLeidas();
+        if (error || !data) {
+          throw new Error('Error al consultar contador de notificaciones');
+        }
+        return data.total;
+      },
+      {
+        staleTimeMs: THROTTLE_MONTAJE_MS,
+        swrTimeMs: INTERVALO_SONDEO_MS,
+        force,
+      }
+    );
+    setContadorEstado(total);
+    persistirContadorEnSession(total);
   }, []);
 
   useEffect(() => {
     if (!habilitado) return;
 
-    try {
-      const previo = Number(sessionStorage.getItem(CLAVE_CONTADOR));
-      if (Number.isFinite(previo) && previo > 0) setContador(previo);
-    } catch {
-      /* almacenamiento no disponible: se ignora */
+    const enCache = clienteQueryCache.get<number>(KEY_CACHE_CONTADOR);
+    if (enCache !== undefined) {
+      setContadorEstado(enCache);
+    } else {
+      try {
+        const previo = Number(sessionStorage.getItem(CLAVE_CONTADOR));
+        if (Number.isFinite(previo) && previo > 0) setContadorEstado(previo);
+      } catch {
+        /* almacenamiento no disponible: se ignora */
+      }
     }
 
-    if (!lecturaRecienteDisponible()) {
-      void refrescar();
-    }
+    const desuscribirCache = clienteQueryCache.subscribe(KEY_CACHE_CONTADOR, () => {
+      const actualizado = clienteQueryCache.get<number>(KEY_CACHE_CONTADOR);
+      if (actualizado !== undefined) {
+        setContadorEstado(actualizado);
+      }
+    });
 
-    const alVolver = () => {
-      if (document.visibilityState === 'visible' && !lecturaRecienteDisponible()) {
-        void refrescar();
+    const poller = createSmartPoller({
+      intervalMs: INTERVALO_SONDEO_MS,
+      maxBackoffMs: 300_000,
+      minFocusRefetchMs: THROTTLE_MONTAJE_MS,
+      immediate: !lecturaRecienteDisponible(),
+      run: async () => {
+        try {
+          await refrescar(false);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    });
+    poller.start();
+
+    const alMensaje = (evento: MessageEvent<{ type?: string }>) => {
+      if (evento.data?.type === 'flotax:notificacion-nueva') {
+        clienteQueryCache.invalidate('notificaciones:');
+        poller.triggerNow();
       }
     };
-    const intervalo = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refrescar();
-    }, INTERVALO_SONDEO_MS);
-    const alMensaje = (evento: MessageEvent<{ type?: string }>) => {
-      if (evento.data?.type === 'flotax:notificacion-nueva') void refrescar();
-    };
 
-    document.addEventListener('visibilitychange', alVolver);
     navigator.serviceWorker?.addEventListener('message', alMensaje);
     return () => {
-      window.clearInterval(intervalo);
-      document.removeEventListener('visibilitychange', alVolver);
+      desuscribirCache();
+      poller.stop();
       navigator.serviceWorker?.removeEventListener('message', alMensaje);
     };
   }, [habilitado, refrescar]);
 
-  return { contador, setContador, refrescar };
+  const refrescarSeguro = useCallback(async () => {
+    try {
+      await refrescar(true);
+    } catch {
+      /* conserva contador actual ante fallo transitorio */
+    }
+  }, [refrescar]);
+
+  return { contador, setContador, refrescar: refrescarSeguro };
 }
 
 interface OpcionesLista {
@@ -85,7 +149,7 @@ interface OpcionesLista {
   refrescarContador: () => Promise<void>;
 }
 
-/** Lista paginada por cursor con marcado optimista y "deshacer" de marcar todas. */
+/** Lista paginada por cursor con caché SWR corta, marcado optimista y "deshacer" de marcar todas. */
 export function useListaNotificaciones({
   habilitado,
   filtro,
@@ -93,33 +157,73 @@ export function useListaNotificaciones({
   setContador,
   refrescarContador,
 }: OpcionesLista) {
-  const [items, setItems] = useState<NotificacionSelect[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const claveFiltro = keyListaNotificaciones(filtro);
+  const inicialCache = clienteQueryCache.get<PaginaNotificacionesCache>(claveFiltro);
+  const [items, setItems] = useState<NotificacionSelect[]>(
+    () => inicialCache?.items ?? []
+  );
+  const [cursor, setCursor] = useState<string | null>(
+    () => inicialCache?.siguienteCursor ?? null
+  );
   const [cargando, setCargando] = useState(false);
   const [cargandoMas, setCargandoMas] = useState(false);
   const [error, setError] = useState(false);
   const [idsDeshacer, setIdsDeshacer] = useState<string[] | null>(null);
   const temporizadorDeshacer = useRef<number | undefined>(undefined);
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
-    setError(false);
-    const { data, error: fallo } = await actions.notificaciones.listar({
-      soloNoLeidas: filtro === 'sin-leer',
-      limite: TAMANO_PAGINA,
-    });
-    if (fallo || !data) {
-      setError(true);
-    } else {
-      setItems(data.items);
-      setCursor(data.siguienteCursor);
-    }
-    setCargando(false);
-  }, [filtro]);
+  const cargar = useCallback(
+    async (force = false) => {
+      const clave = keyListaNotificaciones(filtro);
+      if (!clienteQueryCache.get<PaginaNotificacionesCache>(clave)) {
+        setCargando(true);
+      }
+      setError(false);
+      try {
+        const pagina = await clienteQueryCache.fetch<PaginaNotificacionesCache>(
+          clave,
+          async () => {
+            const { data, error: fallo } = await actions.notificaciones.listar({
+              soloNoLeidas: filtro === 'sin-leer',
+              limite: TAMANO_PAGINA,
+            });
+            if (fallo || !data) {
+              throw new Error('Error al listar notificaciones');
+            }
+            return {
+              items: data.items,
+              siguienteCursor: data.siguienteCursor,
+            };
+          },
+          {
+            staleTimeMs: 15_000,
+            swrTimeMs: 45_000,
+            force,
+          }
+        );
+        setItems(pagina.items);
+        setCursor(pagina.siguienteCursor);
+      } catch {
+        setError(true);
+      } finally {
+        setCargando(false);
+      }
+    },
+    [filtro]
+  );
 
   useEffect(() => {
-    if (habilitado) void cargar();
-  }, [habilitado, cargar]);
+    if (!habilitado) return;
+    const clave = keyListaNotificaciones(filtro);
+    const unsub = clienteQueryCache.subscribe(clave, () => {
+      const actualizado = clienteQueryCache.get<PaginaNotificacionesCache>(clave);
+      if (actualizado) {
+        setItems(actualizado.items);
+        setCursor(actualizado.siguienteCursor);
+      }
+    });
+    void cargar(false);
+    return unsub;
+  }, [habilitado, filtro, cargar]);
 
   const cargarMas = useCallback(async () => {
     if (!cursor || cargandoMas) return;
@@ -144,7 +248,10 @@ export function useListaNotificaciones({
       setContador(Math.max(0, contador - 1));
       const { error: fallo } = await actions.notificaciones.marcarLeidas({ ids: [id] });
       if (fallo) {
-        await Promise.all([cargar(), refrescarContador()]);
+        clienteQueryCache.invalidate(PREFIJO_CACHE_LISTA);
+        await Promise.all([cargar(true), refrescarContador()]);
+      } else {
+        clienteQueryCache.invalidate(PREFIJO_CACHE_LISTA);
       }
     },
     [items, contador, setContador, cargar, refrescarContador]
@@ -156,9 +263,11 @@ export function useListaNotificaciones({
     setContador(0);
     const { data, error: fallo } = await actions.notificaciones.marcarTodasLeidas();
     if (fallo || !data) {
-      await Promise.all([cargar(), refrescarContador()]);
+      clienteQueryCache.invalidate(PREFIJO_CACHE_LISTA);
+      await Promise.all([cargar(true), refrescarContador()]);
       return;
     }
+    clienteQueryCache.invalidate(PREFIJO_CACHE_LISTA);
     if (data.ids.length === 0) return;
     setIdsDeshacer(data.ids);
     window.clearTimeout(temporizadorDeshacer.current);
@@ -171,8 +280,13 @@ export function useListaNotificaciones({
     setIdsDeshacer(null);
     window.clearTimeout(temporizadorDeshacer.current);
     await actions.notificaciones.deshacerLeidas({ ids });
-    await Promise.all([cargar(), refrescarContador()]);
+    clienteQueryCache.invalidate(PREFIJO_CACHE_LISTA);
+    await Promise.all([cargar(true), refrescarContador()]);
   }, [idsDeshacer, cargar, refrescarContador]);
+
+  const recargar = useCallback(async () => {
+    await cargar(true);
+  }, [cargar]);
 
   useEffect(() => () => window.clearTimeout(temporizadorDeshacer.current), []);
 
@@ -183,7 +297,7 @@ export function useListaNotificaciones({
     cargandoMas,
     error,
     puedeDeshacer: idsDeshacer !== null,
-    recargar: cargar,
+    recargar,
     cargarMas,
     marcarLeida,
     marcarTodasLeidas,

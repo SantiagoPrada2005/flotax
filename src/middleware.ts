@@ -89,6 +89,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.url.pathname.startsWith('/instructions/') ||
     context.url.pathname.startsWith('/fonts/') ||
     context.url.pathname.startsWith('/images/') ||
+    context.url.pathname.startsWith('/api/multimedia/vehiculos/') ||
     context.url.pathname === '/manifest.webmanifest' ||
     context.url.pathname === '/sw.js' ||
     context.url.pathname === '/apple-touch-icon.png' ||
@@ -160,7 +161,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
             db,
             rawUser.id,
             rawUser.localOrigenId,
-            localIdSolicitado
+            localIdSolicitado,
+            env.SESSION
           );
 
           // Vincular captación en D1 solo cuando aún no está vinculada al mismo local

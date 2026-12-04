@@ -11,6 +11,7 @@
 | [`caja/`](./caja/) | Dominio financiero y de caja operativa: cálculos de balance, liquidación de depósitos de garantía, repositorio transaccional D1 y exportación de reportes. | [INDEX.md](./caja/INDEX.md) |
 | [`dashboard/`](./dashboard/) | Directory `dashboard` | *(No index)* |
 | [`db/`](./db/) | Bootstrap defensivo de esquemas D1, diagnósticos de persistencia y seed idempotente de demostración para entornos local, preview y producción. | [INDEX.md](./db/INDEX.md) |
+| [`disputas/`](./disputas/) | TODO: Define core domain responsibility of this directory. | [INDEX.md](./disputas/INDEX.md) |
 | [`documentos-vehiculo/`](./documentos-vehiculo/) | Directory `documentos-vehiculo` | *(No index)* |
 | [`email/`](./email/) | Módulo de envío de correos electrónicos transaccionales para FlotaX sobre Cloudflare Workers (API `send_email`) y dominio `flotax.innovaweb.pro`. | [INDEX.md](./email/INDEX.md) |
 | [`flota/`](./flota/) | Dominio de catálogo, especificaciones técnicas, buscador evaluativo de unidades, motor de franjas de disponibilidad, calendario suizo de reservas e inspección R2/waybill de cliente y administración. | [INDEX.md](./flota/INDEX.md) |
@@ -22,6 +23,8 @@
 | [`metricas/`](./metricas/) | Dominio de métricas y telemetría operativa de flota: ganancia diaria con vehículos, ocupación mensual (reservas y ganancias por mes), automóviles alquilados y movimientos diarios en COP. | [INDEX.md](./metricas/INDEX.md) |
 | [`notificaciones/`](./notificaciones/) | Dominio y motor de notificaciones multi-canal (In-App Fan-Out en D1, Web Push RFC 8292/8291 con WebCrypto y Email transaccional Cloudflare). | [INDEX.md](./notificaciones/INDEX.md) |
 | [`pwa/`](./pwa/) | Utilidades de dominio para ejecución como Progressive Web App (PWA) en modo standalone, instalación adaptativa (Android `beforeinstallprompt` e iOS Safari/Chrome), validación de rutas SPA, registro del Service Worker perimetral, caché HTTP privada de navegación y calentamiento de rutas. | [INDEX.md](./pwa/INDEX.md) |
+| [`requests/`](./requests/) | Capa ligera nativa de cliente para deduplicación singleflight, caché LRU con SWR y sondeo inteligente consciente de visibilidad/conectividad y backoff exponencial. | [INDEX.md](./requests/INDEX.md) |
+| [`retencion/`](./retencion/) | Política de retención y purga diaria de evidencia multimedia (fotos/videos de entrega, devolución y reportes en ruta) en Cloudflare R2 + D1, respetando casos de disputa abiertos (retención legal). | [INDEX.md](./retencion/INDEX.md) |
 | [`seo/`](./seo/) | Biblioteca de generación de esquemas Schema.org JSON-LD para entidades de negocio, vehículos y migas de pan. | [INDEX.md](./seo/INDEX.md) |
 | [`theme/`](./theme/) | Motor de temas visuales (Claro, Oscuro, Preferencia del Sistema) y persistencia cross-page sin FOUC. | [INDEX.md](./theme/INDEX.md) |
 | [`time/`](./time/) | Funciones y utilidades de cliente para manipulación y visualización de fechas y zonas horarias. | [INDEX.md](./time/INDEX.md) |

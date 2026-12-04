@@ -144,64 +144,64 @@ export async function obtenerEstadoFinancieroCompleto(params: {
   } else if (params.localId) {
     // Si hay base de datos D1 conectada y localId definido, leer registros persistidos de dicho local
     try {
-      const dbCuentas = await db
-        .select()
-        .from(cuentasFinancieras)
-        .where(eq(cuentasFinancieras.localId, params.localId))
-        .all();
+      const [dbCuentas, dbMovimientos, dbSesiones, dbGarantias, dbContratos] =
+        await Promise.all([
+          db
+            .select()
+            .from(cuentasFinancieras)
+            .where(eq(cuentasFinancieras.localId, params.localId))
+            .all(),
+          db
+            .select()
+            .from(movimientosCaja)
+            .where(eq(movimientosCaja.localId, params.localId))
+            .orderBy(desc(movimientosCaja.fechaMovimiento))
+            .all(),
+          db
+            .select()
+            .from(sesionesCaja)
+            .where(eq(sesionesCaja.localId, params.localId))
+            .orderBy(desc(sesionesCaja.fechaApertura))
+            .all(),
+          db
+            .select()
+            .from(depositosGarantia)
+            .where(eq(depositosGarantia.localId, params.localId))
+            .orderBy(desc(depositosGarantia.creadoEn))
+            .all(),
+          // Proyección estricta E2E (<20 columnas) para evitar SQLITE_MAX_COLUMN (100) en D1
+          db
+            .select({
+              id: contratosAlquiler.id,
+              numeroContrato: contratosAlquiler.numeroContrato,
+              localId: contratosAlquiler.localId,
+              arrendatarioNombre: contratosAlquiler.arrendatarioNombre,
+              arrendatarioTipoDocumento: contratosAlquiler.arrendatarioTipoDocumento,
+              arrendatarioNumeroDocumento: contratosAlquiler.arrendatarioNumeroDocumento,
+              totalLiquidado: contratosAlquiler.totalLiquidado,
+              totalPagado: contratosAlquiler.totalPagado,
+              saldoPendiente: contratosAlquiler.saldoPendiente,
+              estadoPago: contratosAlquiler.estadoPago,
+              creadoEn: contratosAlquiler.creadoEn,
+              reservaVehiculoId: reservas.vehiculoId,
+              reservaFechaInicio: reservas.fechaInicio,
+              reservaFechaFin: reservas.fechaFin,
+              vehiculoMarca: vehiculos.marca,
+              vehiculoModelo: vehiculos.modelo,
+              vehiculoPlaca: vehiculos.placa,
+              vehiculoDepositoGarantia: vehiculos.depositoGarantia,
+            })
+            .from(contratosAlquiler)
+            .innerJoin(reservas, eq(contratosAlquiler.reservaId, reservas.id))
+            .leftJoin(vehiculos, eq(reservas.vehiculoId, vehiculos.id))
+            .where(eq(contratosAlquiler.localId, params.localId))
+            .orderBy(desc(contratosAlquiler.creadoEn)),
+        ]);
+
       cuentasList = dbCuentas;
-
-      const dbMovimientos = await db
-        .select()
-        .from(movimientosCaja)
-        .where(eq(movimientosCaja.localId, params.localId))
-        .orderBy(desc(movimientosCaja.fechaMovimiento))
-        .all();
       movimientosList = dbMovimientos;
-
-      const dbSesiones = await db
-        .select()
-        .from(sesionesCaja)
-        .where(eq(sesionesCaja.localId, params.localId))
-        .orderBy(desc(sesionesCaja.fechaApertura))
-        .all();
       sesionesList = dbSesiones;
-
-      const dbGarantias = await db
-        .select()
-        .from(depositosGarantia)
-        .where(eq(depositosGarantia.localId, params.localId))
-        .orderBy(desc(depositosGarantia.creadoEn))
-        .all();
       garantiasList = dbGarantias;
-
-      // Proyección estricta E2E (<20 columnas) para evitar SQLITE_MAX_COLUMN (100) en D1
-      const dbContratos = await db
-        .select({
-          id: contratosAlquiler.id,
-          numeroContrato: contratosAlquiler.numeroContrato,
-          localId: contratosAlquiler.localId,
-          arrendatarioNombre: contratosAlquiler.arrendatarioNombre,
-          arrendatarioTipoDocumento: contratosAlquiler.arrendatarioTipoDocumento,
-          arrendatarioNumeroDocumento: contratosAlquiler.arrendatarioNumeroDocumento,
-          totalLiquidado: contratosAlquiler.totalLiquidado,
-          totalPagado: contratosAlquiler.totalPagado,
-          saldoPendiente: contratosAlquiler.saldoPendiente,
-          estadoPago: contratosAlquiler.estadoPago,
-          creadoEn: contratosAlquiler.creadoEn,
-          reservaVehiculoId: reservas.vehiculoId,
-          reservaFechaInicio: reservas.fechaInicio,
-          reservaFechaFin: reservas.fechaFin,
-          vehiculoMarca: vehiculos.marca,
-          vehiculoModelo: vehiculos.modelo,
-          vehiculoPlaca: vehiculos.placa,
-          vehiculoDepositoGarantia: vehiculos.depositoGarantia,
-        })
-        .from(contratosAlquiler)
-        .innerJoin(reservas, eq(contratosAlquiler.reservaId, reservas.id))
-        .leftJoin(vehiculos, eq(reservas.vehiculoId, vehiculos.id))
-        .where(eq(contratosAlquiler.localId, params.localId))
-        .orderBy(desc(contratosAlquiler.creadoEn));
 
       const mapaGarantiasPorContrato = new Map(
         garantiasList.map((g) => [g.contratoId, g])

@@ -8,7 +8,10 @@
 | File | Role / Pattern | Public Exports / API | Key Dependencies |
 | :--- | :--- | :--- | :--- |
 | [`image-compression.ts`](./image-compression.ts) | Pure Utility / Client Media Processor | `comprimirYNormalizarImagen`, `CompressionOptions`, `CompressionResult` | HTML5 Canvas, Blob API |
+| [`r2-multipart-stream.ts`](./r2-multipart-stream.ts) | TypeScript / JavaScript Module | - | - |
 | [`r2-vehiculo-keys.ts`](./r2-vehiculo-keys.ts) | R2 Hierarchical Key Builder & URL Resolver | `construirClaveR2MultimediaVehiculo`, `construirClaveR2DocumentoVehiculo`, `resolverUrlMultimediaR2`, `MIME_TYPES_IMAGEN_VEHICULO`, `MIME_TYPES_VIDEO_VEHICULO` | `@/db/schema/multimedia_vehiculo` |
+| [`video-evidencia-contrato.ts`](./video-evidencia-contrato.ts) | TypeScript / JavaScript Module | - | - |
+| [`video-evidencia.ts`](./video-evidencia.ts) | TypeScript / JavaScript Module | - | - |
 
 ## Invariants & Directory Rules
 

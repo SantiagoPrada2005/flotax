@@ -8,6 +8,7 @@
 | File | Role / Pattern | Public Exports / API | Key Dependencies |
 | :--- | :--- | :--- | :--- |
 | [`caja.ts`](./caja.ts) | Server Action / Caso de Uso | `registrarAbono` | `astro:actions`, `zod`, `@/lib/auth` |
+| [`disputas.ts`](./disputas.ts) | TypeScript / JavaScript Module | - | - |
 | [`documentos.ts`](./documentos.ts) | TypeScript / JavaScript Module | - | - |
 | [`flota.ts`](./flota.ts) | Server Action / Flota y Unidades | `guardarVehiculoAction`, `cambiarEstadoVehiculoAction`, `eliminarVehiculoAction`, `obtenerVehiculoDetalleAction`, `consultarDisponibilidadVehiculoAction` | `astro:actions`, `zod`, `cloudflare:workers`, `@/lib/flota/repositorio`, `@/lib/flota/disponibilidad` |
 | [`index.ts`](./index.ts) | Barrel Export / Server Actions Root | `server` | `./caja`, `./portal`, `./flota`, `./reservas`, `./notificaciones`, `./mantenimientos`, `./ubicacion` |

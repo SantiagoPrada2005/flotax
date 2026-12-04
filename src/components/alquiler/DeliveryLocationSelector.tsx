@@ -10,6 +10,7 @@ import {
   type UbicacionPatio,
 } from '@/lib/ubicacion';
 import MapboxCanvas from './MapboxCanvas';
+import { clienteQueryCache } from '@/lib/requests';
 
 export type ModalidadEntregaSeleccion =
   | 'PATIO_PRINCIPAL'
@@ -115,32 +116,37 @@ export default function DeliveryLocationSelector({
       setBuscandoDirecciones(true);
       setAvisoAutocomplete(null);
       try {
-        const { data, error } = await actions.ubicacion.buscarDirecciones({
-          consulta: textoLimpio,
-          localId,
-          modalidadEntrega: 'DOMICILIO_MEDELLIN',
-        });
+        const claveGeo = `geo:fwd:${localId ?? 'default'}:${textoLimpio.toLowerCase()}`;
+        const resultado = await clienteQueryCache.fetch(
+          claveGeo,
+          async () => {
+            const { data, error } = await actions.ubicacion.buscarDirecciones({
+              consulta: textoLimpio,
+              localId,
+              modalidadEntrega: 'DOMICILIO_MEDELLIN',
+            });
+            if (error || !data || !data.ok || data.proveedorActivo !== 'mapbox') {
+              throw new Error(data?.aviso ?? 'autocomplete_no_cacheable');
+            }
+            return data;
+          },
+          { staleTimeMs: 300_000, swrTimeMs: 600_000 }
+        );
 
         if (seq !== secuenciaBusquedaRef.current) return;
 
-        if (error || !data) {
-          setSugerencias([]);
-          setAvisoAutocomplete(
-            'No pudimos consultar sugerencias ahora. Ajusta el pin directamente en el mapa.'
-          );
-          return;
-        }
-
-        setSugerencias(data.sugerencias);
-        setMenuAbierto(data.sugerencias.length > 0);
+        setSugerencias(resultado.sugerencias);
+        setMenuAbierto(resultado.sugerencias.length > 0);
         setIndiceActivo(-1);
-        setAvisoAutocomplete(data.aviso ?? null);
-      } catch {
+        setAvisoAutocomplete(resultado.aviso ?? null);
+      } catch (err) {
         if (seq !== secuenciaBusquedaRef.current) return;
         setSugerencias([]);
-        setAvisoAutocomplete(
-          'Sin conexión con el buscador. Puedes ajustar el pin manualmente en el mapa.'
-        );
+        const mensaje =
+          err instanceof Error && err.message !== 'autocomplete_no_cacheable'
+            ? err.message
+            : 'No pudimos consultar sugerencias ahora. Ajusta el pin directamente en el mapa.';
+        setAvisoAutocomplete(mensaje);
       } finally {
         if (seq === secuenciaBusquedaRef.current) {
           setBuscandoDirecciones(false);
@@ -234,12 +240,23 @@ export default function DeliveryLocationSelector({
 
     setResolviendoPin(true);
     try {
-      const { data } = await actions.ubicacion.geocodificarInversa({
-        latitud: coords.lat,
-        longitud: coords.lng,
-        localId,
-        modalidadEntrega: 'DOMICILIO_MEDELLIN',
-      });
+      const claveRev = `geo:rev:${localId ?? 'default'}:${coords.lat.toFixed(4)},${coords.lng.toFixed(4)}`;
+      const data = await clienteQueryCache.fetch(
+        claveRev,
+        async () => {
+          const resp = await actions.ubicacion.geocodificarInversa({
+            latitud: coords.lat,
+            longitud: coords.lng,
+            localId,
+            modalidadEntrega: 'DOMICILIO_MEDELLIN',
+          });
+          if (!resp.data?.ok || resp.data.origenDireccion !== 'mapbox') {
+            throw new Error('reverse_no_cacheable');
+          }
+          return resp.data;
+        },
+        { staleTimeMs: 300_000, swrTimeMs: 600_000 }
+      );
 
       if (data?.ok) {
         const direccionFinal =
@@ -266,7 +283,7 @@ export default function DeliveryLocationSelector({
         });
       }
     } catch {
-      // Conserva evaluación local si falla la red
+      // Conserva evaluación local si falla la red o degrada sin token
     } finally {
       setResolviendoPin(false);
     }

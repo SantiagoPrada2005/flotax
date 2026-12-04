@@ -24,6 +24,8 @@
 | [`repositorio.ts`](./repositorio.ts) | Repositorio D1 & Memoria | `listarVehiculos`, `obtenerVehiculoAsync`, `guardarVehiculo`, `actualizarEstadoVehiculo`, `darDeBajaVehiculo` | `./mock-vehiculos`, `@/db/schema/vehiculos`, `@/lib/db` |
 | [`reservas-cliente.ts`](./reservas-cliente.ts) | Reservas, Calendario Suizo, Waybill, Expediente, Inspección R2 y Evaluación de Entrega | `ReservaClienteItem`, `DatosConductorReserva`, `PuntoInspeccionR2`, `RubroLiquidacionWaybill`, `EvaluacionEntregaServicio`, `ChecklistEntregaCliente`, `hidratarReservasCliente`, `obtenerReservaClientePorCodigo`, `persistirReservaActualizadaEnStorage`, `registrarEntregaClienteConEvaluacion`, `crearReservaMostradorPatio`, `construirCalendarioSuizoReservas`, `actualizarRangoFiltroReservasPorToque`, `obtenerPuntosInspeccionPorVehiculo`, `obtenerRubrosWaybillReserva` | `./types`, `./disponibilidad`, `./mock-vehiculos` |
 | [`types.ts`](./types.ts) | Definiciones de Tipos | `VehiculoItem`, `EstadoVehiculo`, `CategoriaVehiculo`, `CotizacionAlquiler`, `DiaCalendarioItem`, `FranjaDisponible` | — |
+| [`video-alquiler-r2.ts`](./video-alquiler-r2.ts) | TypeScript / JavaScript Module | - | - |
+| [`video-evidencia-alquiler.ts`](./video-evidencia-alquiler.ts) | TypeScript / JavaScript Module | - | - |
 
 ## Invariants & Directory Rules
 

@@ -10,15 +10,20 @@ const usuario = Astro.locals.usuario;
 const localId = usuario?.localActivo?.id;
 const db = env.DB ? getDb(env.DB) : undefined;
 
-if (db && localId) {
-  await asegurarConfiguracionBaseLocal(db, localId);
-}
-
-const initialData = await obtenerEstadoFinancieroCompleto({
+let initialData = await obtenerEstadoFinancieroCompleto({
   localId,
   periodo: 'ESTE_MES',
   db,
 });
+
+if (db && localId && initialData.cuentas.length === 0) {
+  await asegurarConfiguracionBaseLocal(db, localId);
+  initialData = await obtenerEstadoFinancieroCompleto({
+    localId,
+    periodo: 'ESTE_MES',
+    db,
+  });
+}
 ---
 
 <LayoutAdmin title="FlotaX — Finanzas y Pagos" activeTab="wallet">

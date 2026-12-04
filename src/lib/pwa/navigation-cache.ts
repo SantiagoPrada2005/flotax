@@ -20,16 +20,19 @@ import { COOKIE_REVISION_NAVEGACION } from './revision';
 
 const INTERVALO_MINIMO_MS = 20_000;
 const MAX_CONCURRENTES = 2;
-const MAX_RUTAS_POR_CALENTAMIENTO = 4;
+const MAX_RUTAS_POR_CALENTAMIENTO = 1;
 const MAX_MODULOS_PRECARGADOS = 24;
+const DEBOUNCE_HOVER_PREFETCH_MS = 65;
 
 const almacenMemoria = new AlmacenNavegacionMemoria(12);
 const ultimoCalentamiento = new Map<string, number>();
 const enProceso = new Set<string>();
+const enVueloPorClave = new Map<string, Promise<void>>();
 const cola: string[] = [];
 const modulosPrecargados = new Set<string>();
 let enVuelo = 0;
 let instantCacheInicializado = false;
+let intentPrefetchInicializado = false;
 let parserCompartido: DOMParser | undefined;
 
 interface ConexionNavegador {
@@ -56,14 +59,7 @@ interface AstroPreparationEventLike {
   preventDefault(): void;
 }
 
-const RUTAS_ADMIN: readonly string[] = [
-  '/admin',
-  '/admin/metricas',
-  '/admin/reservas',
-  '/admin/flota',
-  '/admin/caja',
-];
-const RUTAS_CLIENTE: readonly string[] = ['/catalogo', '/reservas', '/perfil'];
+const RUTAS_CLIENTE_PASIVAS: readonly string[] = ['/catalogo'];
 const RUTAS_VISITANTE: readonly string[] = ['/catalogo'];
 
 function normalizarPathname(pathname: string): string {
@@ -229,8 +225,9 @@ export function tieneSnapshotFresco(url: string): boolean {
 }
 
 /**
- * Devuelve las rutas que conviene calentar según la pantalla actual y la sesión.
- * Nunca incluye la ruta actual ni rutas de autenticación.
+ * Devuelve las rutas que conviene calentar en segundo plano según la pantalla actual.
+ * En `/admin` el calentamiento automático se desactiva (100 % bajo intención del operador);
+ * fuera de `/admin` se acota únicamente a `/catalogo` para evitar tormentas SSR.
  */
 export function rutasCalientes(
   pathname: string,
@@ -242,16 +239,18 @@ export function rutasCalientes(
     return RUTAS_VISITANTE.filter((ruta) => ruta !== actual);
   }
 
-  const base = actual.startsWith('/admin') ? RUTAS_ADMIN : RUTAS_CLIENTE;
+  if (actual.startsWith('/admin')) {
+    return [];
+  }
 
-  return base.filter((ruta) => ruta !== actual);
+  return RUTAS_CLIENTE_PASIVAS.filter((ruta) => ruta !== actual);
 }
 
 export async function prefetchHtml(
   url: string,
   opciones?: { forceNetwork?: boolean }
 ): Promise<void> {
-  if (estaPrerenderizando()) {
+  if (typeof window === 'undefined' || estaPrerenderizando()) {
     return;
   }
 
@@ -288,37 +287,49 @@ export async function prefetchHtml(
     }
   }
 
-  try {
-    const respuesta = await fetch(destino.toString(), {
-      credentials: 'same-origin',
-      headers: { Accept: 'text/html' },
-      cache: opciones?.forceNetwork ? 'no-cache' : 'default',
-    });
-
-    if (!respuesta.ok || respuesta.redirected) {
-      return;
-    }
-
-    const tipo = respuesta.headers.get('content-type') ?? '';
-
-    if (!tipo.toLowerCase().includes('text/html')) {
-      return;
-    }
-
-    const html = await respuesta.text();
-    if (obtenerVentanaMemoria(destino.pathname)) {
-      almacenMemoria.guardar(
-        clave,
-        html,
-        leerRevisionCookie(),
-        leerContextoActual(),
-        Date.now()
-      );
-      precargarModulosIslas(html);
-    }
-  } catch {
-    // El calentamiento es best-effort: nunca debe romper la navegación.
+  const promesaActiva = enVueloPorClave.get(clave);
+  if (promesaActiva) {
+    return promesaActiva;
   }
+
+  const tarea = (async () => {
+    try {
+      const respuesta = await fetch(destino.toString(), {
+        credentials: 'same-origin',
+        headers: { Accept: 'text/html' },
+        cache: opciones?.forceNetwork ? 'no-cache' : 'default',
+      });
+
+      if (!respuesta.ok || respuesta.redirected) {
+        return;
+      }
+
+      const tipo = respuesta.headers.get('content-type') ?? '';
+
+      if (!tipo.toLowerCase().includes('text/html')) {
+        return;
+      }
+
+      const html = await respuesta.text();
+      if (obtenerVentanaMemoria(destino.pathname)) {
+        almacenMemoria.guardar(
+          clave,
+          html,
+          leerRevisionCookie(),
+          leerContextoActual(),
+          Date.now()
+        );
+        precargarModulosIslas(html);
+      }
+    } catch {
+      // El calentamiento es best-effort: nunca debe romper la navegación.
+    } finally {
+      enVueloPorClave.delete(clave);
+    }
+  })();
+
+  enVueloPorClave.set(clave, tarea);
+  return tarea;
 }
 
 async function procesarCola(): Promise<void> {
@@ -398,6 +409,86 @@ export function prefetchRutasCalientes(
   }
 
   window.setTimeout(ejecutar, 500);
+}
+
+/**
+ * Unifica el prefetch por intención del usuario (`pointerenter` con debounce, `focusin` y
+ * `pointerdown`) sobre enlaces marcados con `data-flotax-prefetch`, pasando siempre por
+ * `prefetchHtml()` para deduplicar peticiones concurrentes y respetar `AlmacenNavegacionMemoria`.
+ */
+export function initIntentPrefetch(): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
+    return;
+  }
+  if (intentPrefetchInicializado) {
+    return;
+  }
+  intentPrefetchInicializado = true;
+
+  let hoverTimer: number | undefined;
+
+  const resolverEnlace = (target: EventTarget | null): HTMLAnchorElement | null => {
+    if (!(target instanceof Element)) {
+      return null;
+    }
+    return target.closest('a[data-flotax-prefetch]');
+  };
+
+  const disparar = (enlace: HTMLAnchorElement | null) => {
+    if (!enlace || !navigator.onLine || conexionLenta() || estaPrerenderizando()) {
+      return;
+    }
+    const href = enlace.getAttribute('href');
+    if (!href) {
+      return;
+    }
+    void prefetchHtml(href);
+  };
+
+  document.addEventListener('pointerover', (event) => {
+    const enlace = resolverEnlace(event.target);
+    if (!enlace) {
+      return;
+    }
+    if (event.relatedTarget instanceof Node && enlace.contains(event.relatedTarget)) {
+      return;
+    }
+    if (hoverTimer !== undefined) {
+      window.clearTimeout(hoverTimer);
+    }
+    hoverTimer = window.setTimeout(() => {
+      hoverTimer = undefined;
+      disparar(enlace);
+    }, DEBOUNCE_HOVER_PREFETCH_MS);
+  });
+
+  document.addEventListener('pointerout', (event) => {
+    const enlace = resolverEnlace(event.target);
+    if (!enlace || hoverTimer === undefined) {
+      return;
+    }
+    if (event.relatedTarget instanceof Node && enlace.contains(event.relatedTarget)) {
+      return;
+    }
+    window.clearTimeout(hoverTimer);
+    hoverTimer = undefined;
+  });
+
+  document.addEventListener('focusin', (event) => {
+    disparar(resolverEnlace(event.target));
+  });
+
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (hoverTimer !== undefined) {
+        window.clearTimeout(hoverTimer);
+        hoverTimer = undefined;
+      }
+      disparar(resolverEnlace(event.target));
+    },
+    { passive: true }
+  );
 }
 
 /**

@@ -29,7 +29,11 @@
 | [`pwa_memory_nav_store.test.ts`](./pwa_memory_nav_store.test.ts) | Test Suite | Caché LRU en memoria RAM, SWR, invalidación por `flotax_rev` y extracción de módulos de islas | `node:test`, `src/lib/pwa/memory-nav-store.ts` |
 | [`rbac_permisos_alquiler.test.ts`](./rbac_permisos_alquiler.test.ts) | Test Suite | Validación de matriz RBAC, capacidades operativas y permisos según rol | `node:test`, `src/lib/auth/capacidades-alquiler.ts` |
 | [`register-loader.mjs`](./register-loader.mjs) | ESM Registration | Registra `loader-ts.mjs` con `module.register` para `node --test` | `node:module` |
+| [`requests_query_cache.test.ts`](./requests_query_cache.test.ts) | Test Suite | - | - |
+| [`requests_server_optimizations.test.ts`](./requests_server_optimizations.test.ts) | Test Suite | - | - |
+| [`requests_smart_poller.test.ts`](./requests_smart_poller.test.ts) | Test Suite | - | - |
 | [`reservas_origen_y_acceso.test.ts`](./reservas_origen_y_acceso.test.ts) | Test Suite | - | - |
+| [`retencion-y-video.test.ts`](./retencion-y-video.test.ts) | Test Suite | - | - |
 | [`ubicacion_entrega_domicilio.test.ts`](./ubicacion_entrega_domicilio.test.ts) | Test Suite | Validación geodésica Haversine, cobertura y recargo de domicilio, protección de tokens Mapbox, tope diario KV y persistencia condicional en reservas | `node:test`, `src/lib/ubicacion`, `src/lib/flota/ciclo-alquiler.ts` |
 
 ## Invariants & Directory Rules

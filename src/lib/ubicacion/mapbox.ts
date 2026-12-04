@@ -59,9 +59,68 @@ interface MapboxGeocodeResponse {
   features?: MapboxGeocodeFeature[];
 }
 
-export const LIMITE_DIARIO_GEOCODIFICACION_DEFECTO = 2500;
+const LIMITE_DIARIO_GEOCODIFICACION_DEFECTO = 2500;
+const TTL_CACHE_MAPBOX_KV_SEG = 60 * 60 * 24;
 const MAPBOX_GEOCODE_V6_BASE = 'https://api.mapbox.com/search/geocode/v6';
 const DEFAULT_APP_REFERER = 'https://flotax.innovaweb.pro/';
+
+export { LIMITE_DIARIO_GEOCODIFICACION_DEFECTO };
+
+function sanitizarSegmentoKv(valor: string): string {
+  return valor
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9áéíóúñ.,_-]+/g, '_')
+    .slice(0, 96);
+}
+
+function claveCacheMapboxForward(
+  consulta: string,
+  patio: CoordenadasGeo,
+  radioCoberturaKm: number
+): string {
+  return `flotax:mapbox:cache:fwd:${patio.lat.toFixed(3)},${patio.lng.toFixed(3)}:${radioCoberturaKm}:${sanitizarSegmentoKv(consulta)}`;
+}
+
+function claveCacheMapboxReverse(
+  coordenadas: CoordenadasGeo,
+  patio: CoordenadasGeo,
+  radioCoberturaKm: number
+): string {
+  return `flotax:mapbox:cache:rev:${coordenadas.lat.toFixed(4)},${coordenadas.lng.toFixed(4)}:${patio.lat.toFixed(3)},${patio.lng.toFixed(3)}:${radioCoberturaKm}`;
+}
+
+function esResultadoBusquedaCacheado(
+  valor: unknown
+): valor is ResultadoBusquedaDirecciones {
+  return (
+    typeof valor === 'object' &&
+    valor !== null &&
+    'ok' in valor &&
+    valor.ok === true &&
+    'proveedorActivo' in valor &&
+    valor.proveedorActivo === 'mapbox' &&
+    'sugerencias' in valor &&
+    Array.isArray(valor.sugerencias)
+  );
+}
+
+function esResultadoInversaCacheado(
+  valor: unknown
+): valor is ResultadoGeocodificacionInversa {
+  return (
+    typeof valor === 'object' &&
+    valor !== null &&
+    'ok' in valor &&
+    valor.ok === true &&
+    'origenDireccion' in valor &&
+    valor.origenDireccion === 'mapbox' &&
+    'direccion' in valor &&
+    typeof valor.direccion === 'string' &&
+    'coordenadas' in valor &&
+    'cobertura' in valor
+  );
+}
 
 function normalizarOrigenSeguro(candidato?: string | null): string | null {
   const limpio = candidato?.trim();
@@ -235,6 +294,25 @@ export async function buscarDireccionesMapbox(params: {
   const patio = params.patio ?? PATIO_COORDENADAS_DEFECTO;
   const politica = params.politica ?? POLITICA_DOMICILIO_DEFECTO;
   const limiteDiario = params.limiteDiario ?? LIMITE_DIARIO_GEOCODIFICACION_DEFECTO;
+  const claveCache = claveCacheMapboxForward(
+    consultaLimpia,
+    patio,
+    politica.radioCoberturaKm
+  );
+
+  if (params.kv) {
+    try {
+      const crudo = await params.kv.get(claveCache);
+      if (crudo) {
+        const parsed: unknown = JSON.parse(crudo);
+        if (esResultadoBusquedaCacheado(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Continuar hacia cuota + Mapbox si KV falla
+    }
+  }
 
   const cuota = await verificarYConsumirCuotaDiariaMapbox(params.kv, limiteDiario);
   if (!cuota.permitido) {
@@ -317,11 +395,23 @@ export async function buscarDireccionesMapbox(params: {
       });
     }
 
-    return {
+    const resultadoOk: ResultadoBusquedaDirecciones = {
       ok: true,
       proveedorActivo: 'mapbox',
       sugerencias,
     };
+
+    if (params.kv) {
+      try {
+        await params.kv.put(claveCache, JSON.stringify(resultadoOk), {
+          expirationTtl: TTL_CACHE_MAPBOX_KV_SEG,
+        });
+      } catch {
+        // Best-effort: no interrumpir la respuesta si falla escritura en KV
+      }
+    }
+
+    return resultadoOk;
   } catch {
     return {
       ok: false,
@@ -367,6 +457,26 @@ export async function geocodificarInversaMapbox(params: {
   }
 
   const limiteDiario = params.limiteDiario ?? LIMITE_DIARIO_GEOCODIFICACION_DEFECTO;
+  const claveCache = claveCacheMapboxReverse(
+    coordenadas,
+    patio,
+    politica.radioCoberturaKm
+  );
+
+  if (params.kv) {
+    try {
+      const crudo = await params.kv.get(claveCache);
+      if (crudo) {
+        const parsed: unknown = JSON.parse(crudo);
+        if (esResultadoInversaCacheado(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Continuar hacia cuota + Mapbox si KV falla
+    }
+  }
+
   const cuota = await verificarYConsumirCuotaDiariaMapbox(params.kv, limiteDiario);
   if (!cuota.permitido) {
     return {
@@ -424,13 +534,25 @@ export async function geocodificarInversaMapbox(params: {
       };
     }
 
-    return {
+    const resultadoOk: ResultadoGeocodificacionInversa = {
       ok: true,
       direccion: direccionResuelta,
       coordenadas,
       cobertura,
       origenDireccion: 'mapbox',
     };
+
+    if (params.kv) {
+      try {
+        await params.kv.put(claveCache, JSON.stringify(resultadoOk), {
+          expirationTtl: TTL_CACHE_MAPBOX_KV_SEG,
+        });
+      } catch {
+        // Best-effort
+      }
+    }
+
+    return resultadoOk;
   } catch {
     return {
       ok: true,

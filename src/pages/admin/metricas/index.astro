@@ -2,7 +2,7 @@
 import { env } from 'cloudflare:workers';
 import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
 import { getDb } from '@/lib/db';
-import { obtenerLocalPorSlugOId, listarVehiculos } from '@/lib/flota';
+import { LOCAL_CANONICO_DEFECTO, listarVehiculos } from '@/lib/flota';
 import { resolveClientTimeContext } from '@/lib/time/client-time';
 import { getYardMetricsSnapshot, obtenerDatosMetricasLocalD1 } from '@/lib/metricas';
 import MetricsInteractiveHub from '@/components/dashboard/MetricsInteractiveHub';
@@ -17,15 +17,14 @@ const timeContext = resolveClientTimeContext(Astro.request);
 const operatorName = usuario?.nombre ?? 'Operador';
 const db = env.DB ? getDb(env.DB) : undefined;
 
-const localContexto =
-  (await obtenerLocalPorSlugOId(localActivo.id, db)) ?? {
-    id: localActivo.id,
-    nombre: localActivo.nombre,
-    slug: localActivo.slug,
-    ciudad: 'Medellín',
-    direccion: null,
-    telefono: null,
-  };
+const localContexto = {
+  id: localActivo.id,
+  nombre: localActivo.nombre,
+  slug: localActivo.slug,
+  ciudad: localActivo.ciudad ?? LOCAL_CANONICO_DEFECTO.ciudad,
+  direccion: localActivo.direccion ?? null,
+  telefono: localActivo.telefono ?? null,
+};
 
 const [vehiculos, datosD1] = await Promise.all([
   listarVehiculos(db, {

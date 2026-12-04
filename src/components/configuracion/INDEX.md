@@ -8,6 +8,7 @@
 | File | Role / Pattern | Public Exports / API | Key Dependencies |
 | :--- | :--- | :--- | :--- |
 | [`ConfiguracionIsland.tsx`](./ConfiguracionIsland.tsx) | Isla React 19: Panel de Configuración de Temas y Región | Componente `<ConfiguracionIsland />` | `@/lib/i18n`, `@/lib/theme`, tokens de color FlotaX |
+| [`RetencionPoliticaCard.tsx`](./RetencionPoliticaCard.tsx) | Module / Utility | - | - |
 
 ## Invariants & Directory Rules
 

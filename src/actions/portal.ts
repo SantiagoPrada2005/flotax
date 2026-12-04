@@ -11,6 +11,7 @@ import {
 import {
   obtenerLocalesMembresia,
   completarOnboardingOperativo,
+  invalidarCacheLocalActivo,
 } from '@/lib/auth/session';
 import {
   COOKIE_PORTAL_MODO,
@@ -31,6 +32,7 @@ export const cambiarModoPortal = defineAction({
 
     if (input.modo === 'CLIENTE') {
       context.cookies.set(COOKIE_PORTAL_MODO, 'CLIENTE', COOKIE_PORTAL_OPTIONS);
+      await invalidarCacheLocalActivo(env.SESSION, usuario.id);
       return {
         ok: true,
         modo: 'CLIENTE',
@@ -51,6 +53,7 @@ export const cambiarModoPortal = defineAction({
 
     if (usuario.esSuperAdmin) {
       context.cookies.set(COOKIE_PORTAL_MODO, 'ADMIN', COOKIE_PORTAL_OPTIONS);
+      await invalidarCacheLocalActivo(env.SESSION, usuario.id);
       return {
         ok: true,
         modo: 'ADMIN',
@@ -84,6 +87,7 @@ export const cambiarModoPortal = defineAction({
 
     const onboardingPendiente = !sedeSeleccionada.onboardingCompletado;
     const rutaDestino = onboardingPendiente ? '/admin/onboarding' : '/admin';
+    await invalidarCacheLocalActivo(env.SESSION, usuario.id);
 
     return {
       ok: true,
@@ -133,6 +137,7 @@ export const conmutarLocalActivo = defineAction({
       membresiaDestino && !membresiaDestino.onboardingCompletado
     );
     const rutaDestino = onboardingPendiente ? '/admin/onboarding' : '/admin';
+    await invalidarCacheLocalActivo(env.SESSION, usuario.id);
 
     return {
       ok: true,
@@ -186,6 +191,7 @@ export const finalizarOnboardingOperativo = defineAction({
 
     const db = getDb(env.DB);
     await completarOnboardingOperativo(db, usuario.id, usuario.localActivo.id);
+    await invalidarCacheLocalActivo(env.SESSION, usuario.id);
 
     return {
       ok: true,
@@ -306,6 +312,7 @@ export const crearPatioOperativo = defineAction({
     // 4. Establecer cookies de sesión activas
     context.cookies.set(COOKIE_PORTAL_MODO, 'ADMIN', COOKIE_PORTAL_OPTIONS);
     context.cookies.set('movix_local_activo', localId, COOKIE_PORTAL_OPTIONS);
+    await invalidarCacheLocalActivo(env.SESSION, usuario.id);
 
     return {
       ok: true,
@@ -468,6 +475,8 @@ export const actualizarPerfilCatalogoLocal = defineAction({
         horaCierre: nextCierre,
       });
     }
+
+    await invalidarCacheLocalActivo(env.SESSION, usuario.id);
 
     return {
       ok: true,

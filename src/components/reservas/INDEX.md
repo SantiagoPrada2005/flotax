@@ -7,7 +7,9 @@
 
 | Subdirectory | Responsibility | Index |
 | :--- | :--- | :--- |
+| [`disputa/`](./disputa/) | Directory `disputa` | *(No index)* |
 | [`entrega-wizard/`](./entrega-wizard/) | Directory `entrega-wizard` | *(No index)* |
+| [`evidencia/`](./evidencia/) | Directory `evidencia` | *(No index)* |
 
 ## File Manifest
 

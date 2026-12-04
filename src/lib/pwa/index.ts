@@ -30,6 +30,7 @@ export {
   prefetchRutasCalientes,
   rutasCalientes,
   initInstantNavigationCache,
+  initIntentPrefetch,
   invalidarCacheNavegacionMemoria,
   tieneSnapshotFresco,
 } from './navigation-cache';
