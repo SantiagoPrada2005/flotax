@@ -8,14 +8,14 @@ import {
   cuentasFinancieras,
 } from '@/db/schema';
 import type { LocalAlquilerSelect } from '@/db/schema';
-import { eq, and, or } from 'drizzle-orm';
+import { eq, and, or, desc, asc } from 'drizzle-orm';
 
 export const COOKIE_LOCAL_CAPTACION = 'movix_local_captacion';
 
 /** Proyección pública del tenant: subconjunto de `locales_alquiler` visible al cliente. */
 export type LocalPublicoContexto = Pick<
   LocalAlquilerSelect,
-  'id' | 'nombre' | 'slug' | 'ciudad' | 'direccion' | 'telefono'
+  'id' | 'nombre' | 'slug' | 'ciudad' | 'direccion' | 'latitud' | 'longitud' | 'telefono'
 >;
 
 export const LOCAL_CANONICO_DEFECTO: LocalPublicoContexto = {
@@ -24,6 +24,8 @@ export const LOCAL_CANONICO_DEFECTO: LocalPublicoContexto = {
   slug: 'patio-norte',
   ciudad: 'Medellín',
   direccion: 'Av. El Poblado #10-45, Sede Principal',
+  latitud: 6.2088,
+  longitud: -75.5697,
   telefono: '+57 300 450 8890',
 };
 
@@ -68,6 +70,8 @@ export async function obtenerLocalPorSlugOId(
           slug: localesAlquiler.slug,
           ciudad: localesAlquiler.ciudad,
           direccion: localesAlquiler.direccion,
+          latitud: localesAlquiler.latitud,
+          longitud: localesAlquiler.longitud,
           telefono: localesAlquiler.telefono,
           activo: localesAlquiler.activo,
         })
@@ -92,6 +96,8 @@ export async function obtenerLocalPorSlugOId(
           slug: encontrado.slug,
           ciudad: encontrado.ciudad ?? 'Medellín',
           direccion: encontrado.direccion ?? null,
+          latitud: encontrado.latitud ?? LOCAL_CANONICO_DEFECTO.latitud,
+          longitud: encontrado.longitud ?? LOCAL_CANONICO_DEFECTO.longitud,
           telefono: encontrado.telefono ?? null,
         };
         registroLocalesMemoria.set(ctx.id, ctx);
@@ -131,6 +137,8 @@ export async function obtenerLocalCatalogoPorDefecto(
           slug: localesAlquiler.slug,
           ciudad: localesAlquiler.ciudad,
           direccion: localesAlquiler.direccion,
+          latitud: localesAlquiler.latitud,
+          longitud: localesAlquiler.longitud,
           telefono: localesAlquiler.telefono,
         })
         .from(localesAlquiler)
@@ -145,6 +153,8 @@ export async function obtenerLocalCatalogoPorDefecto(
           slug: primero.slug,
           ciudad: primero.ciudad ?? 'Medellín',
           direccion: primero.direccion ?? null,
+          latitud: primero.latitud ?? LOCAL_CANONICO_DEFECTO.latitud,
+          longitud: primero.longitud ?? LOCAL_CANONICO_DEFECTO.longitud,
           telefono: primero.telefono ?? null,
         };
         registroLocalesMemoria.set(ctx.id, ctx);
@@ -302,6 +312,8 @@ export async function actualizarConfigCatalogoLocal(
     slug: slugLimpio,
     ciudad: datos.ciudad?.trim() ?? previo.ciudad ?? 'Medellín',
     direccion: datos.direccion?.trim() ?? previo.direccion,
+    latitud: previo.latitud ?? LOCAL_CANONICO_DEFECTO.latitud,
+    longitud: previo.longitud ?? LOCAL_CANONICO_DEFECTO.longitud,
     telefono: datos.telefono?.trim() ?? previo.telefono,
   };
 
@@ -345,7 +357,9 @@ export async function asegurarConfiguracionBaseLocal(
           id: `pol-${localId.slice(0, 24)}`,
           localId,
           abonoMinimoPct: 30,
-          coberturaPericialPct: 8,
+          coberturaPericialPct: 0,
+          horaApertura: '09:00',
+          horaCierre: '18:00',
           recargoMoraDiariaPct: 200,
           recargoAdminFotomultaPct: 30,
           cargoLavadoEstandar: 45000,
@@ -402,5 +416,126 @@ export async function asegurarConfiguracionBaseLocal(
   } catch (error) {
     logFalloD1('locales.asegurarConfiguracionBase', error, { localId });
   }
+}
+
+/**
+ * Lista todos los locales activos ordenados alfabéticamente para filtros del catálogo general.
+ */
+export async function listarLocalesPublicosActivos(
+  db?: AppDb
+): Promise<LocalPublicoContexto[]> {
+  if (!db) {
+    return Array.from(registroLocalesMemoria.values());
+  }
+
+  try {
+    const filas = await db
+      .select({
+        id: localesAlquiler.id,
+        nombre: localesAlquiler.nombre,
+        slug: localesAlquiler.slug,
+        ciudad: localesAlquiler.ciudad,
+        direccion: localesAlquiler.direccion,
+        latitud: localesAlquiler.latitud,
+        longitud: localesAlquiler.longitud,
+        telefono: localesAlquiler.telefono,
+      })
+      .from(localesAlquiler)
+      .where(eq(localesAlquiler.activo, true))
+      .orderBy(asc(localesAlquiler.nombre));
+
+    return filas.map((f) => {
+      const ctx: LocalPublicoContexto = {
+        id: f.id,
+        nombre: f.nombre,
+        slug: f.slug,
+        ciudad: f.ciudad ?? 'Medellín',
+        direccion: f.direccion ?? null,
+        latitud: f.latitud ?? LOCAL_CANONICO_DEFECTO.latitud,
+        longitud: f.longitud ?? LOCAL_CANONICO_DEFECTO.longitud,
+        telefono: f.telefono ?? null,
+      };
+      registroLocalesMemoria.set(ctx.id, ctx);
+      return ctx;
+    });
+  } catch (error) {
+    logFalloD1('locales.listarActivos', error, {});
+    return Array.from(registroLocalesMemoria.values());
+  }
+}
+
+/**
+ * Obtiene la lista priorizada de locales con los que el usuario tiene relación
+ * (`clientes_local`, `localOrigenId` y/o `localCaptacion` actual).
+ */
+export async function listarLocalesRelacionadosUsuario(
+  db: AppDb | undefined,
+  usuarioId?: string | null,
+  localCaptacionActual?: LocalPublicoContexto | null,
+  localOrigenId?: string | null
+): Promise<LocalPublicoContexto[]> {
+  const resultado: LocalPublicoContexto[] = [];
+  const vistos = new Set<string>();
+
+  const agregarSiNuevo = (local: LocalPublicoContexto | null | undefined) => {
+    if (!local || vistos.has(local.id)) return;
+    vistos.add(local.id);
+    resultado.push(local);
+  };
+
+  // 1. Priorizar primero el local de captación de la sesión actual si existe
+  agregarSiNuevo(localCaptacionActual);
+
+  if (db && usuarioId) {
+    try {
+      const filas = await db
+        .select({
+          id: localesAlquiler.id,
+          nombre: localesAlquiler.nombre,
+          slug: localesAlquiler.slug,
+          ciudad: localesAlquiler.ciudad,
+          direccion: localesAlquiler.direccion,
+          latitud: localesAlquiler.latitud,
+          longitud: localesAlquiler.longitud,
+          telefono: localesAlquiler.telefono,
+        })
+        .from(clientesLocal)
+        .innerJoin(localesAlquiler, eq(clientesLocal.localId, localesAlquiler.id))
+        .where(
+          and(
+            eq(clientesLocal.usuarioId, usuarioId),
+            eq(localesAlquiler.activo, true)
+          )
+        )
+        .orderBy(
+          desc(clientesLocal.esLocalOrigen),
+          desc(clientesLocal.esPreferido),
+          desc(clientesLocal.ultimaVisitaEn)
+        );
+
+      for (const f of filas) {
+        agregarSiNuevo({
+          id: f.id,
+          nombre: f.nombre,
+          slug: f.slug,
+          ciudad: f.ciudad ?? 'Medellín',
+          direccion: f.direccion ?? null,
+          latitud: f.latitud ?? LOCAL_CANONICO_DEFECTO.latitud,
+          longitud: f.longitud ?? LOCAL_CANONICO_DEFECTO.longitud,
+          telefono: f.telefono ?? null,
+        });
+      }
+    } catch (error) {
+      logFalloD1('clientesLocal.listarRelacionados', error, { usuarioId });
+    }
+  }
+
+  // 2. Respaldar con localOrigenId si aún no estaba en clientes_local
+  if (localOrigenId && !vistos.has(localOrigenId)) {
+    const origen = await obtenerLocalPorSlugOId(localOrigenId, db);
+    agregarSiNuevo(origen);
+  }
+
+  return resultado;
 }
 

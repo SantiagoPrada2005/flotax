@@ -143,11 +143,19 @@ export const conmutarLocalActivo = defineAction({
   },
 });
 
-import { localesAlquiler, miembrosLocal } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+import { localesAlquiler, miembrosLocal, politicasLocal } from '@/db/schema';
 import {
   registrarLocalEnMemoria,
   actualizarConfigCatalogoLocal,
+  asegurarConfiguracionBaseLocal,
 } from '@/lib/flota/locales-captacion';
+import {
+  POLITICA_OPERATIVA_DEFECTO,
+  REGEX_HORA_OPERATIVA,
+  esRangoHorarioOperativoValido,
+  normalizarPoliticaOperativaLocal,
+} from '@/lib/flota/politicas-local';
 
 function generarSlug(nombre: string): string {
   const base = nombre
@@ -196,6 +204,20 @@ export const crearPatioOperativo = defineAction({
     ciudad: z.string().min(2, { error: 'La ciudad es obligatoria' }),
     direccion: z.string().optional(),
     telefono: z.string().optional(),
+    abonoMinimoPct: z
+      .number()
+      .int({ error: 'El porcentaje de abono debe ser un número entero' })
+      .min(0, { error: 'El porcentaje mínimo de abono es 0%' })
+      .max(100, { error: 'El porcentaje máximo de abono es 100%' })
+      .optional(),
+    horaApertura: z
+      .string()
+      .regex(REGEX_HORA_OPERATIVA, { error: 'La hora de salida debe tener formato HH:MM' })
+      .optional(),
+    horaCierre: z
+      .string()
+      .regex(REGEX_HORA_OPERATIVA, { error: 'La hora de entrada debe tener formato HH:MM' })
+      .optional(),
   }),
   handler: async (input, context) => {
     marcarRevisionNavegacion(context.cookies);
@@ -205,6 +227,17 @@ export const crearPatioOperativo = defineAction({
       throw new ActionError({
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Base de datos no disponible.',
+      });
+    }
+
+    const abonoMinimoPct = input.abonoMinimoPct ?? POLITICA_OPERATIVA_DEFECTO.abonoMinimoPct;
+    const horaApertura = input.horaApertura ?? POLITICA_OPERATIVA_DEFECTO.horaApertura;
+    const horaCierre = input.horaCierre ?? POLITICA_OPERATIVA_DEFECTO.horaCierre;
+
+    if (!esRangoHorarioOperativoValido(horaApertura, horaCierre)) {
+      throw new ActionError({
+        code: 'BAD_REQUEST',
+        message: 'La hora de entrada/devolución debe ser posterior a la hora de salida/entrega.',
       });
     }
 
@@ -238,16 +271,39 @@ export const crearPatioOperativo = defineAction({
       creadoEn: ahora,
     });
 
+    // 3. Crear políticas operativas personalizadas del local (abono y horario)
+    await db.insert(politicasLocal).values({
+      id: `pol-${localId.slice(0, 24)}`,
+      localId,
+      abonoMinimoPct,
+      coberturaPericialPct: 0,
+      horaApertura,
+      horaCierre,
+      recargoMoraDiariaPct: 200,
+      recargoAdminFotomultaPct: 30,
+      cargoLavadoEstandar: 45000,
+      limiteKmDiario: null,
+      cargoKmAdicional: 0,
+      municipioContractual: input.ciudad.trim() || 'Medellín, Antioquia',
+      creadoEn: ahora,
+      actualizadoEn: ahora,
+    });
+
+    // Garantizar cuentas financieras operativas sin sobrescribir políticas recién creadas
+    await asegurarConfiguracionBaseLocal(db, localId);
+
     registrarLocalEnMemoria({
       id: localId,
       nombre: input.nombre.trim(),
       slug,
       ciudad: input.ciudad.trim(),
       direccion: input.direccion?.trim() || null,
+      latitud: null,
+      longitud: null,
       telefono: input.telefono?.trim() || null,
     });
 
-    // 3. Establecer cookies de sesión activas
+    // 4. Establecer cookies de sesión activas
     context.cookies.set(COOKIE_PORTAL_MODO, 'ADMIN', COOKIE_PORTAL_OPTIONS);
     context.cookies.set('movix_local_activo', localId, COOKIE_PORTAL_OPTIONS);
 
@@ -256,14 +312,19 @@ export const crearPatioOperativo = defineAction({
       localId,
       slug,
       nombre: input.nombre.trim(),
+      politicaOperativa: {
+        abonoMinimoPct,
+        horaApertura,
+        horaCierre,
+      },
       rutaDestino: '/admin',
     };
   },
 });
 
 /**
- * Permite al dueño o administrador personalizar el enlace compartible (/c/[slug])
- * y los datos de contacto directo de su catálogo exclusivo.
+ * Permite al dueño o administrador personalizar el enlace compartible (/c/[slug]),
+ * los datos de contacto directo y las políticas operativas (porcentaje de abono y horario).
  */
 export const actualizarPerfilCatalogoLocal = defineAction({
   input: z.object({
@@ -275,12 +336,43 @@ export const actualizarPerfilCatalogoLocal = defineAction({
     ciudad: z.string().optional(),
     direccion: z.string().optional(),
     telefono: z.string().optional(),
+    abonoMinimoPct: z
+      .number()
+      .int({ error: 'El porcentaje de abono debe ser un número entero' })
+      .min(0, { error: 'El porcentaje mínimo de abono es 0%' })
+      .max(100, { error: 'El porcentaje máximo de abono es 100%' })
+      .optional(),
+    horaApertura: z
+      .string()
+      .regex(REGEX_HORA_OPERATIVA, { error: 'La hora de salida debe tener formato HH:MM' })
+      .optional(),
+    horaCierre: z
+      .string()
+      .regex(REGEX_HORA_OPERATIVA, { error: 'La hora de entrada debe tener formato HH:MM' })
+      .optional(),
   }),
   handler: async (input, context) => {
     marcarRevisionNavegacion(context.cookies);
     const usuario = requireLocalAuth(context, PERMISOS.LOCAL_GESTIONAR);
     const localId = usuario.localActivo.id;
     const db = env.DB ? getDb(env.DB) : undefined;
+
+    const actualizaPolitica =
+      input.abonoMinimoPct !== undefined ||
+      input.horaApertura !== undefined ||
+      input.horaCierre !== undefined;
+
+    if (
+      actualizaPolitica &&
+      input.horaApertura !== undefined &&
+      input.horaCierre !== undefined &&
+      !esRangoHorarioOperativoValido(input.horaApertura, input.horaCierre)
+    ) {
+      throw new ActionError({
+        code: 'BAD_REQUEST',
+        message: 'La hora de entrada/devolución debe ser posterior a la hora de salida/entrega.',
+      });
+    }
 
     const resultado = await actualizarConfigCatalogoLocal(
       localId,
@@ -301,10 +393,87 @@ export const actualizarPerfilCatalogoLocal = defineAction({
       });
     }
 
+    let politicaActualizada = normalizarPoliticaOperativaLocal({
+      abonoMinimoPct: input.abonoMinimoPct,
+      horaApertura: input.horaApertura,
+      horaCierre: input.horaCierre,
+    });
+
+    if (db && actualizaPolitica) {
+      const ahora = new Date();
+      const existentes = await db
+        .select({
+          id: politicasLocal.id,
+          abonoMinimoPct: politicasLocal.abonoMinimoPct,
+          horaApertura: politicasLocal.horaApertura,
+          horaCierre: politicasLocal.horaCierre,
+        })
+        .from(politicasLocal)
+        .where(eq(politicasLocal.localId, localId))
+        .limit(1);
+
+      const existente = existentes[0];
+      const nextAbono =
+        input.abonoMinimoPct ??
+        existente?.abonoMinimoPct ??
+        POLITICA_OPERATIVA_DEFECTO.abonoMinimoPct;
+      const nextApertura =
+        input.horaApertura ??
+        existente?.horaApertura ??
+        POLITICA_OPERATIVA_DEFECTO.horaApertura;
+      const nextCierre =
+        input.horaCierre ??
+        existente?.horaCierre ??
+        POLITICA_OPERATIVA_DEFECTO.horaCierre;
+
+      if (!esRangoHorarioOperativoValido(nextApertura, nextCierre)) {
+        throw new ActionError({
+          code: 'BAD_REQUEST',
+          message: 'La hora de entrada/devolución debe ser posterior a la hora de salida/entrega.',
+        });
+      }
+
+      if (existente) {
+        await db
+          .update(politicasLocal)
+          .set({
+            abonoMinimoPct: nextAbono,
+            horaApertura: nextApertura,
+            horaCierre: nextCierre,
+            actualizadoEn: ahora,
+          })
+          .where(eq(politicasLocal.id, existente.id));
+      } else {
+        await db.insert(politicasLocal).values({
+          id: `pol-${localId.slice(0, 24)}`,
+          localId,
+          abonoMinimoPct: nextAbono,
+          coberturaPericialPct: 0,
+          horaApertura: nextApertura,
+          horaCierre: nextCierre,
+          recargoMoraDiariaPct: 200,
+          recargoAdminFotomultaPct: 30,
+          cargoLavadoEstandar: 45000,
+          limiteKmDiario: null,
+          cargoKmAdicional: 0,
+          municipioContractual: resultado.local.ciudad || 'Medellín, Antioquia',
+          creadoEn: ahora,
+          actualizadoEn: ahora,
+        });
+      }
+
+      politicaActualizada = normalizarPoliticaOperativaLocal({
+        abonoMinimoPct: nextAbono,
+        horaApertura: nextApertura,
+        horaCierre: nextCierre,
+      });
+    }
+
     return {
       ok: true,
       local: resultado.local,
-      mensaje: `Enlace del catálogo actualizado a /c/${resultado.local.slug}`,
+      politicaOperativa: politicaActualizada,
+      mensaje: `Configuración del patio actualizada (/c/${resultado.local.slug})`,
     };
   },
 });

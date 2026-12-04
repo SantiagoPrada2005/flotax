@@ -10,7 +10,10 @@ import {
   obtenerLocalPorSlugOId,
   LOCAL_CANONICO_DEFECTO,
   asegurarConfiguracionBaseLocal,
+  normalizarPoliticaOperativaLocal,
 } from "@/lib/flota";
+import { politicasLocal } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import {
   calcularMetricasFlotaAdmin,
   obtenerResumenCajaTurnoD1,
@@ -35,6 +38,8 @@ const localContexto =
         slug: localActivoSesion.slug,
         ciudad: "Medellín",
         direccion: null,
+        latitud: null,
+        longitud: null,
         telefono: null,
       }
     : LOCAL_CANONICO_DEFECTO);
@@ -43,7 +48,7 @@ if (db && localContexto.id) {
   await asegurarConfiguracionBaseLocal(db, localContexto.id);
 }
 
-const [vehiculosDb, resumenCaja, alquileresEnProceso] = await Promise.all([
+const [vehiculosDb, resumenCaja, alquileresEnProceso, politicaRows] = await Promise.all([
   listarVehiculos(db, {
     localId: localContexto.id,
     hoyISO: timeContext.dateString,
@@ -55,8 +60,20 @@ const [vehiculosDb, resumenCaja, alquileresEnProceso] = await Promise.all([
     timeContext.timezone
   ),
   listarAlquileresEnProcesoD1(db, localContexto.id),
+  db && localContexto.id
+    ? db
+        .select({
+          abonoMinimoPct: politicasLocal.abonoMinimoPct,
+          horaApertura: politicasLocal.horaApertura,
+          horaCierre: politicasLocal.horaCierre,
+        })
+        .from(politicasLocal)
+        .where(eq(politicasLocal.localId, localContexto.id))
+        .limit(1)
+    : Promise.resolve([]),
 ]);
 
+const politicaOperativa = normalizarPoliticaOperativaLocal(politicaRows[0]);
 const metricasFlota = calcularMetricasFlotaAdmin(vehiculosDb);
 ---
 
@@ -92,6 +109,7 @@ const metricasFlota = calcularMetricasFlotaAdmin(vehiculosDb);
         <LocalCatalogShareCard
           client:load
           local={localContexto}
+          politicaOperativa={politicaOperativa}
           unidadesCount={metricasFlota.totalUnits}
           compact={true}
         />

@@ -16,6 +16,8 @@ export interface VehicleAvailabilityIslandProps {
   hoyISO: string;
   bloquesIniciales?: BloqueNoDisponible[] | undefined;
   ordenesIniciales?: MantenimientoVehiculoSelect[] | undefined;
+  horaApertura?: string | undefined;
+  horaCierre?: string | undefined;
 }
 
 type ModoVista = 'TABLERO' | 'WIZARD';
@@ -30,6 +32,8 @@ export default function VehicleAvailabilityIsland({
   hoyISO,
   bloquesIniciales = [],
   ordenesIniciales = [],
+  horaApertura,
+  horaCierre,
 }: VehicleAvailabilityIslandProps) {
   const [modo, setModo] = useState<ModoVista>('TABLERO');
   const [ordenSeleccionadaParaCierre, setOrdenSeleccionadaParaCierre] =
@@ -218,6 +222,8 @@ export default function VehicleAvailabilityIsland({
           bloques={bloques}
           fechaInicioInicial={rangoSeleccionado.inicio}
           fechaFinInicial={rangoSeleccionado.fin}
+          horaApertura={horaApertura}
+          horaCierre={horaCierre}
           onCancel={() => setModo('TABLERO')}
           onSuccess={manejarExitoCreacionMantenimiento}
         />
@@ -241,6 +247,8 @@ export default function VehicleAvailabilityIsland({
             onRegistrarSalidaTaller={(ord) => setOrdenSeleccionadaParaCierre(ord)}
             fechaInicioSeleccionada={rangoSeleccionado.inicio}
             fechaFinSeleccionada={rangoSeleccionado.fin}
+            horaApertura={horaApertura}
+            horaCierre={horaCierre}
             onCambiarRango={(inicio, fin) =>
               setRangoSeleccionado({ inicio, fin })
             }

@@ -22,6 +22,7 @@ export * from './reservas';
 export * from './contratos';
 export * from './eventos_alquiler';
 export * from './inspecciones';
+export * from './casos_disputa';
 
 // Notifications, Treasury (Caja) & KYC Identity Verification Domain Schemas
 export * from './notificaciones';

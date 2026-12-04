@@ -70,6 +70,9 @@ export const vehiculos = sqliteTable('vehiculos', {
     .notNull()
     .default('KM'),
   estado: text('estado', { enum: estadosVehiculo }).notNull().default('DISPONIBLE'),
+  fueraServicioManual: integer('fuera_servicio_manual', { mode: 'boolean' })
+    .notNull()
+    .default(false),
   precioDia: integer('precio_dia').notNull(),
   depositoGarantia: integer('deposito_garantia').notNull(),
   transmision: text('transmision', { enum: transmisionesVehiculo }).notNull(),

@@ -6,6 +6,7 @@ import {
 } from './disponibilidad';
 import { FLOTA_CANONICA, obtenerVehiculoPorId } from './mock-vehiculos';
 import type { VehiculoItem } from './types';
+import type { RespuestaItemChecklistInspeccion } from '@/db/schema/inspecciones';
 
 export const STORAGE_KEY_RESERVAS_FLOTAX = 'flotax_reservas_cliente';
 
@@ -32,7 +33,11 @@ export interface DatosConductorReserva {
   nombreCompleto: string;
   tipoDocumento?: 'CC' | 'CE' | 'PASAPORTE' | 'NIT' | null | undefined;
   numeroDocumento?: string | null | undefined;
-  categoriaLicencia?: 'B1' | 'B2' | 'A2' | 'C1' | string | null | undefined;
+  categoriaLicencia?: 'B1' | 'B2' | 'A2' | 'C1' | 'A1' | string | null | undefined;
+  licenciaNumero?: string | null | undefined;
+  licenciaVencimiento?: string | null | undefined;
+  ciudadExpedicion?: string | null | undefined;
+  domicilio?: string | null | undefined;
   telefono: string;
   correo?: string | null | undefined;
   ley1581Aceptada: boolean;
@@ -101,6 +106,12 @@ export interface ReservaClienteItem {
   montoReportado: number;
   estado: EstadoReservaCliente;
   modalidadEntrega: ModalidadEntregaReserva;
+  direccionEntrega?: string | null | undefined;
+  entregaLatitud?: number | null | undefined;
+  entregaLongitud?: number | null | undefined;
+  entregaReferencia?: string | null | undefined;
+  distanciaEntregaKm?: number | null | undefined;
+  recargoEntregaDomicilio?: number | undefined;
   sedeNombre: string;
   creadaEn: string;
   specsBento: EspecificacionesBentoVehiculo;
@@ -339,7 +350,11 @@ export function obtenerRubrosWaybillReserva(
   reserva: ReservaClienteItem
 ): RubroLiquidacionWaybill[] {
   const subtotalTarifa = reserva.diasAlquiler * reserva.vehiculo.precioDia;
-  const coberturaR2 = Math.max(0, reserva.totalAlquiler - subtotalTarifa);
+  const recargoDomicilio = Math.max(0, reserva.recargoEntregaDomicilio ?? 0);
+  const coberturaR2 = Math.max(
+    0,
+    reserva.totalAlquiler - subtotalTarifa - recargoDomicilio
+  );
   const saldoPatio = Math.max(0, reserva.totalAlquiler - reserva.montoReportado);
   const baseCalculo = Math.max(1, reserva.totalAlquiler);
 
@@ -352,7 +367,7 @@ export function obtenerRubrosWaybillReserva(
           ? 'Saldo pendiente'
           : 'Paz y salvo';
 
-  return [
+  const rubros: RubroLiquidacionWaybill[] = [
     {
       id: 'total-contrato',
       etiqueta: `Total Contrato (${reserva.diasAlquiler} días)`,
@@ -367,13 +382,29 @@ export function obtenerRubrosWaybillReserva(
       monto: subtotalTarifa,
       porcentajeSobreTotal: Math.round((subtotalTarifa / baseCalculo) * 100),
     },
-    {
+  ];
+
+  if (coberturaR2 > 0) {
+    rubros.push({
       id: 'cobertura-r2',
       etiqueta: 'Cobertura e Inspección R2',
       etiquetaCorta: 'Peritaje R2',
       monto: coberturaR2,
       porcentajeSobreTotal: Math.round((coberturaR2 / baseCalculo) * 100),
-    },
+    });
+  }
+
+  if (recargoDomicilio > 0) {
+    rubros.push({
+      id: 'recargo-domicilio',
+      etiqueta: 'Recargo Entrega a Domicilio',
+      etiquetaCorta: 'Domicilio',
+      monto: recargoDomicilio,
+      porcentajeSobreTotal: Math.round((recargoDomicilio / baseCalculo) * 100),
+    });
+  }
+
+  rubros.push(
     {
       id: 'abono-verificado',
       etiqueta: 'Abono Reportado',
@@ -389,8 +420,10 @@ export function obtenerRubrosWaybillReserva(
       etiquetaCorta: 'Garantía',
       monto: reserva.vehiculo.depositoGarantia,
       porcentajeSobreTotal: 100,
-    },
-  ];
+    }
+  );
+
+  return rubros;
 }
 
 export function obtenerInfoDiaFechaISO(fechaISO: string): {
@@ -514,6 +547,12 @@ export function obtenerReservasSemillaCliente(hoyISO: string): ReservaClienteIte
       montoReportado: Math.round(total3 * 0.3),
       estado: 'CONFIRMADA',
       modalidadEntrega: 'DOMICILIO_MEDELLIN',
+      direccionEntrega: 'Cra. 35 #7-50, Provenza, El Poblado, Medellín',
+      entregaLatitud: 6.2089,
+      entregaLongitud: -75.5668,
+      entregaReferencia: 'Lobby Edificio Provenza Suites',
+      distanciaEntregaKm: 2.76,
+      recargoEntregaDomicilio: 0,
       sedeNombre: 'Sede El Poblado',
       creadaEn: `${hoyISO}T10:15:00.000Z`,
       specsBento: obtenerSpecsBentoPorVehiculo(vehiculoSecundario.id),
@@ -958,11 +997,12 @@ export function crearReservaMostradorPatio(
   const fin = input.fechaFin >= input.fechaInicio ? input.fechaFin : input.fechaInicio;
   const diasAlquiler = calcularDiasInclusivos(inicio, fin);
   const subtotal = diasAlquiler * vehiculo.precioDia;
-  const totalAlquiler = subtotal + Math.round(subtotal * 0.08);
+  const totalAlquiler = subtotal;
+  const pctAbono = Math.min(100, Math.max(0, Math.round(input.porcentajeAbonoInicial)));
   const montoReportado =
-    input.porcentajeAbonoInicial === 100
+    pctAbono === 100
       ? totalAlquiler
-      : Math.round(totalAlquiler * 0.3);
+      : Math.round(totalAlquiler * (pctAbono / 100));
 
   const codigo = `FLX-${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -1183,6 +1223,127 @@ export function formatearRangoReservaHumano(
   fechaFin: string
 ): string {
   return `${formatearFechaCorta(fechaInicio)} – ${formatearFechaCorta(fechaFin)}`;
+}
+
+/**
+ * Actualiza el rango de filtro del calendario de reservas al tocar una fecha:
+ * - Si ya hay rango `[inicio, fin]` y el usuario vuelve a tocar `fin`, limpia el rango
+ *   conservando únicamente `inicio` (`{ inicio, fin: null }`) para elegir un nuevo cierre.
+ * - Si no hay rango o se toca otra fecha con rango completo, inicia nueva selección en `fechaTocada`.
+ * - Si solo hay `inicio` y se toca el mismo `inicio`, limpia la selección (`{ inicio: null, fin: null }`).
+ * - Si solo hay `inicio` y se toca otra fecha, arma el rango ordenado `[min, max]`.
+ */
+export function actualizarRangoFiltroReservasPorToque(
+  filtroInicioISO: string | null,
+  filtroFinISO: string | null,
+  fechaTocada: string
+): { inicio: string | null; fin: string | null } {
+  if (filtroInicioISO && filtroFinISO !== null && fechaTocada === filtroFinISO) {
+    return { inicio: filtroInicioISO, fin: null };
+  }
+
+  if (!filtroInicioISO || filtroFinISO !== null) {
+    return { inicio: fechaTocada, fin: null };
+  }
+
+  if (fechaTocada === filtroInicioISO) {
+    return { inicio: null, fin: null };
+  }
+
+  if (fechaTocada < filtroInicioISO) {
+    return { inicio: fechaTocada, fin: filtroInicioISO };
+  }
+
+  return { inicio: filtroInicioISO, fin: fechaTocada };
+}
+
+export function obtenerPlantillaChecklistEntrega(
+  categoria?: string | null
+): RespuestaItemChecklistInspeccion[] {
+  const cat = (categoria ?? 'SUV').toUpperCase();
+
+  if (cat === 'MOTO') {
+    return [
+      {
+        codigo: 'doc-soat-rtm',
+        nombre: 'SOAT y Técnico-Mecánica vigentes entregados',
+        estado: 'BIEN',
+      },
+      {
+        codigo: 'cascos-chaleco',
+        nombre: 'Casco(s) certificados DOT/ECE y chaleco',
+        estado: 'BIEN',
+      },
+      {
+        codigo: 'llantas-frenos-moto',
+        nombre: 'Llantas, frenos delantero/trasero y cadena',
+        estado: 'BIEN',
+      },
+      {
+        codigo: 'luces-tablero-moto',
+        nombre: 'Luces, direccionales, espejos y testigos',
+        estado: 'BIEN',
+      },
+      {
+        codigo: 'llaves-entrega-moto',
+        nombre: 'Llave / Tarjeta y copia entregadas al conductor',
+        estado: 'BIEN',
+      },
+    ];
+  }
+
+  if (cat === 'PATINETA') {
+    return [
+      {
+        codigo: 'bateria-cargador',
+        nombre: 'Batería verificada y cargador entregado',
+        estado: 'BIEN',
+      },
+      {
+        codigo: 'frenos-ruedas-patineta',
+        nombre: 'Frenos, ruedas y manillar sin holguras',
+        estado: 'BIEN',
+      },
+      {
+        codigo: 'luces-casco-patineta',
+        nombre: 'Luces frontales/traseras, timbre y casco',
+        estado: 'BIEN',
+      },
+      {
+        codigo: 'candado-nfc',
+        nombre: 'Candado de seguridad y tarjeta NFC',
+        estado: 'BIEN',
+      },
+    ];
+  }
+
+  return [
+    {
+      codigo: 'doc-soat-rtm',
+      nombre: 'SOAT y Revisión Técnico-Mecánica vigentes',
+      estado: 'BIEN',
+    },
+    {
+      codigo: 'kit-carretera',
+      nombre: 'Kit de carretera, gato, cruceta y llanta de repuesto',
+      estado: 'BIEN',
+    },
+    {
+      codigo: 'llantas-frenos',
+      nombre: 'Llantas, frenos, vidrios y espejos sin novedades',
+      estado: 'BIEN',
+    },
+    {
+      codigo: 'interior-limpieza',
+      nombre: 'Aseo interior/exterior, aire y testigos de tablero',
+      estado: 'BIEN',
+    },
+    {
+      codigo: 'llaves-tarjeta',
+      nombre: 'Llave / Tarjeta de acceso entregada al arrendatario',
+      estado: 'BIEN',
+    },
+  ];
 }
 
 /**

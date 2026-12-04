@@ -2,18 +2,26 @@
 import LayoutAdmin from '@/layouts/LayoutAdmin.astro';
 import VehicleAvailabilityIsland from '@/components/flota/disponibilidad/VehicleAvailabilityIsland';
 import { requireLocalAuth, PERMISOS } from '@/lib/auth';
-import { obtenerVehiculoAsync, obtenerVehiculoPorId } from '@/lib/flota';
+import {
+  obtenerVehiculoAsync,
+  obtenerVehiculoPorId,
+  normalizarPoliticaOperativaLocal,
+} from '@/lib/flota';
 import {
   obtenerBloquesNoDisponiblesD1,
   obtenerBloquesNoDisponibles,
 } from '@/lib/flota/disponibilidad';
 import { listarMantenimientosPorVehiculo } from '@/lib/mantenimientos';
 import { resolveClientTimeContext } from '@/lib/time/client-time';
+import { politicasLocal } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 import { env } from 'cloudflare:workers';
 import { getDb } from '@/lib/db';
 
+let usuarioLocalId: string | undefined;
 try {
-  requireLocalAuth(Astro, PERMISOS.FLOTA_ACTUALIZAR);
+  const usuario = requireLocalAuth(Astro, PERMISOS.FLOTA_ACTUALIZAR);
+  usuarioLocalId = usuario.localActivo.id;
 } catch {
   return Astro.redirect('/admin/flota');
 }
@@ -39,6 +47,21 @@ const bloques = db
   : obtenerBloquesNoDisponibles(vehiculo.id, hoyISO);
 
 const ordenes = db ? await listarMantenimientosPorVehiculo(db, vehiculo.id) : [];
+
+const localIdPolitica = vehiculo.localId ?? usuarioLocalId;
+const politicaRows =
+  db && localIdPolitica
+    ? await db
+        .select({
+          abonoMinimoPct: politicasLocal.abonoMinimoPct,
+          horaApertura: politicasLocal.horaApertura,
+          horaCierre: politicasLocal.horaCierre,
+        })
+        .from(politicasLocal)
+        .where(eq(politicasLocal.localId, localIdPolitica))
+        .limit(1)
+    : [];
+const politicaOperativa = normalizarPoliticaOperativaLocal(politicaRows[0]);
 ---
 
 <LayoutAdmin
@@ -54,6 +77,8 @@ const ordenes = db ? await listarMantenimientosPorVehiculo(db, vehiculo.id) : []
       hoyISO={hoyISO}
       bloquesIniciales={bloques}
       ordenesIniciales={ordenes}
+      horaApertura={politicaOperativa.horaApertura}
+      horaCierre={politicaOperativa.horaCierre}
     />
   </main>
 </LayoutAdmin>

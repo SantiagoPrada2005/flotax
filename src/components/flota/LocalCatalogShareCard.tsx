@@ -2,9 +2,18 @@ import { useState, useMemo, useTransition, useEffect } from 'react';
 import { actions } from 'astro:actions';
 import type { LocalPublicoContexto } from '@/lib/flota/locales-captacion';
 import { normalizarSlugLocal } from '@/lib/flota/locales-captacion';
+import {
+  POLITICA_OPERATIVA_DEFECTO,
+  esRangoHorarioOperativoValido,
+  formatearHorarioOperativo,
+  normalizarPoliticaOperativaLocal,
+  type PoliticaOperativaLocal,
+} from '@/lib/flota/politicas-local';
+import FleetPolicyFields from './FleetPolicyFields';
 
 export interface LocalCatalogShareCardProps {
   local: LocalPublicoContexto;
+  politicaOperativa?: PoliticaOperativaLocal | undefined;
   unidadesCount?: number | undefined;
   compact?: boolean | undefined;
 }
@@ -69,16 +78,24 @@ function generarMatrizQr21(texto: string): boolean[][] {
 
 export default function LocalCatalogShareCard({
   local: initialLocal,
+  politicaOperativa: initialPolitica,
   unidadesCount = 6,
   compact = false,
 }: LocalCatalogShareCardProps) {
+  const politicaInicialNorm = initialPolitica
+    ? normalizarPoliticaOperativaLocal(initialPolitica)
+    : { ...POLITICA_OPERATIVA_DEFECTO };
+
   const [local, setLocal] = useState<LocalPublicoContexto>(initialLocal);
-  const [opcionesAbiertas, setOpcionesAbiertas] = useState(false);
+  const [politica, setPolitica] = useState<PoliticaOperativaLocal>(politicaInicialNorm);
   const [copiado, setCopiado] = useState(false);
   const [modalAbierto, setModalAbierto] = useState<'qr' | 'editar' | null>(null);
   const [slugInput, setSlugInput] = useState(initialLocal.slug);
   const [telefonoInput, setTelefonoInput] = useState(initialLocal.telefono ?? '');
   const [direccionInput, setDireccionInput] = useState(initialLocal.direccion ?? '');
+  const [abonoPctInput, setAbonoPctInput] = useState<number>(politicaInicialNorm.abonoMinimoPct);
+  const [horaAperturaInput, setHoraAperturaInput] = useState<string>(politicaInicialNorm.horaApertura);
+  const [horaCierreInput, setHoraCierreInput] = useState<string>(politicaInicialNorm.horaCierre);
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'err'; texto: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -169,27 +186,53 @@ export default function LocalCatalogShareCard({
       return;
     }
 
+    if (abonoPctInput < 0 || abonoPctInput > 100) {
+      setFeedback({
+        tipo: 'err',
+        texto: 'El porcentaje de abono debe estar entre 0% y 100%.',
+      });
+      return;
+    }
+
+    if (!esRangoHorarioOperativoValido(horaAperturaInput, horaCierreInput)) {
+      setFeedback({
+        tipo: 'err',
+        texto: 'La hora de entrada/devolución debe ser posterior a la hora de salida/entrega.',
+      });
+      return;
+    }
+
     startTransition(async () => {
       try {
         const { data, error } = await actions.portal.actualizarPerfilCatalogoLocal({
           slug: limpio,
           telefono: telefonoInput.trim() || undefined,
           direccion: direccionInput.trim() || undefined,
+          abonoMinimoPct: abonoPctInput,
+          horaApertura: horaAperturaInput,
+          horaCierre: horaCierreInput,
         });
 
         if (error || !data?.ok) {
           setFeedback({
             tipo: 'err',
-            texto: error?.message || 'No fue posible guardar el enlace.',
+            texto: error?.message || 'No fue posible guardar la configuración.',
           });
           return;
         }
 
         setLocal(data.local);
         setSlugInput(data.local.slug);
+        if (data.politicaOperativa) {
+          const polNorm = normalizarPoliticaOperativaLocal(data.politicaOperativa);
+          setPolitica(polNorm);
+          setAbonoPctInput(polNorm.abonoMinimoPct);
+          setHoraAperturaInput(polNorm.horaApertura);
+          setHoraCierreInput(polNorm.horaCierre);
+        }
         setFeedback({
           tipo: 'ok',
-          texto: '¡Enlace actualizado correctamente!',
+          texto: '¡Configuración del patio actualizada!',
         });
         setTimeout(() => {
           setModalAbierto(null);
@@ -212,7 +255,7 @@ export default function LocalCatalogShareCard({
           compact ? 'p-3.5' : 'p-3.5 sm:p-4'
         } shadow-[0_10px_26px_-10px_rgba(17,24,39,0.08)]`}
       >
-        {/* NIVEL 1 (Progressive Disclosure): Fila Principal Compacta de Acción Rápida */}
+        {/* Fila Principal de Información y Acción Rápida */}
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-3">
             <div
@@ -246,6 +289,10 @@ export default function LocalCatalogShareCard({
                 <span className="font-mono tabular-nums shrink-0">
                   {unidadesCount} {unidadesCount === 1 ? 'unidad' : 'uds'}
                 </span>
+                <span aria-hidden="true" className="hidden sm:inline">•</span>
+                <span className="hidden sm:inline font-mono tabular-nums shrink-0">
+                  Abono {politica.abonoMinimoPct}% · {formatearHorarioOperativo(politica.horaApertura, politica.horaCierre)}
+                </span>
               </p>
             </div>
           </div>
@@ -273,47 +320,11 @@ export default function LocalCatalogShareCard({
               </svg>
               <span>Compartir</span>
             </button>
-
-            <button
-              type="button"
-              aria-expanded={opcionesAbiertas}
-              aria-label={
-                opcionesAbiertas
-                  ? 'Ocultar herramientas del catálogo'
-                  : 'Mostrar herramientas del catálogo'
-              }
-              onClick={() => {
-                triggerHaptic(6);
-                setOpcionesAbiertas((prev) => !prev);
-              }}
-              className={`fx-press flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border ${
-                opcionesAbiertas
-                  ? 'border-[#111827] bg-[#1F2937] text-[#EDEDED] dark:border-white/30 dark:bg-white/20 dark:text-white'
-                  : 'border-[#9CA3AF]/40 bg-[#EDEDED]/75 text-[#111827] hover:bg-[#EDEDED] dark:bg-white/10 dark:text-[#EDEDED] dark:border-white/15 dark:hover:bg-white/20'
-              }`}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={`h-4 w-4 transition-transform duration-150 ${
-                  opcionesAbiertas ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
           </div>
         </div>
 
-        {/* NIVEL 2 (Progressive Disclosure): Bandeja de Acciones Secundarias Bajo Demanda */}
-        {opcionesAbiertas && (
-          <div className="mt-3 border-t border-[#EDEDED] dark:border-white/10 pt-3 space-y-2.5">
+        {/* Bandeja de Acciones Secundarias Siempre Visible */}
+        <div className="mt-3 border-t border-[#EDEDED] dark:border-white/10 pt-3 space-y-2.5">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
@@ -423,7 +434,6 @@ export default function LocalCatalogShareCard({
               </a>
             </div>
           </div>
-        )}
       </section>
 
       {/* =====================================================================
@@ -441,14 +451,14 @@ export default function LocalCatalogShareCard({
           }}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#111827]/60 backdrop-blur-md p-0 sm:p-4"
         >
-          <div className="w-full max-w-md rounded-t-[32px] sm:rounded-[32px] bg-white border border-white/20 p-5 sm:p-6 shadow-2xl space-y-4 safe-bottom dark:bg-[#1F2937] dark:border-white/10">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-t-[32px] sm:rounded-[32px] bg-white border border-white/20 p-5 sm:p-6 shadow-2xl space-y-4 safe-bottom dark:bg-[#1F2937] dark:border-white/10">
             <div className="w-10 h-1 bg-[#9CA3AF]/50 rounded-full mx-auto -mt-1 sm:hidden dark:bg-white/20" />
 
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-black text-[#111827] dark:text-[#EDEDED]">
                 {modalAbierto === 'qr'
                   ? 'Código QR de Mostrador'
-                  : 'Personalizar Enlace del Local'}
+                  : 'Personalizar Patio y Políticas'}
               </h3>
               <button
                 type="button"
@@ -561,6 +571,28 @@ export default function LocalCatalogShareCard({
                     onChange={(e) => setDireccionInput(e.target.value)}
                     placeholder="Av. El Poblado #10-45"
                     className="w-full rounded-2xl bg-[#EDEDED]/70 border border-[#9CA3AF]/45 px-3.5 min-h-[46px] text-base text-[#111827] focus:border-[#111827] dark:bg-[#111827] dark:border-white/15 dark:text-[#EDEDED] dark:focus:border-white dark:placeholder-[#9CA3AF]/60"
+                  />
+                </div>
+
+                <div className="border-t border-[#9CA3AF]/25 pt-3.5 dark:border-white/10">
+                  <FleetPolicyFields
+                    idPrefix="local-politica"
+                    compact
+                    abonoMinimoPct={abonoPctInput}
+                    horaApertura={horaAperturaInput}
+                    horaCierre={horaCierreInput}
+                    onChangeAbonoPct={(val) => {
+                      setFeedback(null);
+                      setAbonoPctInput(val);
+                    }}
+                    onChangeHoraApertura={(hora) => {
+                      setFeedback(null);
+                      setHoraAperturaInput(hora);
+                    }}
+                    onChangeHoraCierre={(hora) => {
+                      setFeedback(null);
+                      setHoraCierreInput(hora);
+                    }}
                   />
                 </div>
 

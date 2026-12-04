@@ -15,6 +15,9 @@ export const tiposEventoAlquiler = [
   'CANCELACION',
   'ANULACION',
   'REAPERTURA',
+  'DISPUTA_APERTURA',
+  'DISPUTA_CAMBIO_GRAVEDAD',
+  'DISPUTA_CIERRE',
 ] as const;
 export type TipoEventoAlquiler = (typeof tiposEventoAlquiler)[number];
 

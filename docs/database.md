@@ -145,6 +145,8 @@ Representa cada agencia o sede física de alquiler de vehículos.
 | `slug` | TEXT | NOT NULL, UNIQUE | Identificador de URL (ej. 'patio-norte'). |
 | `ciudad` | TEXT | NULLABLE | Ciudad de operación. |
 | `direccion` | TEXT | NULLABLE | Ubicación física. |
+| `latitud` | REAL | NULLABLE | Latitud WGS84 del patio principal para pin fijo de mapa y cálculo de distancias. |
+| `longitud` | REAL | NULLABLE | Longitud WGS84 del patio principal para pin fijo de mapa y cálculo de distancias. |
 | `telefono` | TEXT | NULLABLE | Teléfono de atención de la sede. |
 | `dueno_id` | TEXT | NOT NULL, FK `user.id` | Dueño/propietario actual del local. |
 | `activo` | INTEGER (boolean) | NOT NULL, DEFAULT true | Estado del local. |
@@ -158,16 +160,25 @@ Políticas operativas, tarifarias, recargos de mora y datos jurídicos del arren
 |-------|------|---------------|-------------|
 | `id` | TEXT | PRIMARY KEY | Identificador único de la política. |
 | `local_id` | TEXT | NOT NULL, UNIQUE, FK `locales_alquiler.id` (CASCADE) | Local propietario. |
-| `abono_minimo_pct` | INTEGER | NOT NULL, DEFAULT 30 | Porcentaje mínimo de anticipo para reservar (ej. 30%). |
-| `cobertura_pericial_pct` | INTEGER | NOT NULL, DEFAULT 8 | Porcentaje de cobertura e inspección R2 (ej. 8%). |
+| `abono_minimo_pct` | INTEGER | NOT NULL, DEFAULT 30 | Porcentaje mínimo de anticipo configurable por cada flota para reservar (0%–100%, ej. 30% o 50%). |
+| `cobertura_pericial_pct` | INTEGER | NOT NULL, DEFAULT 0 | Campo legado de cobertura e inspección R2 (desactivado en 0% para nuevas reservas; se conserva por compatibilidad histórica). |
+| `hora_apertura` | TEXT | NOT NULL, DEFAULT '09:00' | Hora estándar de salida/entrega de vehículos en formato 24h (`HH:MM`) definida por el administrador de flota. |
+| `hora_cierre` | TEXT | NOT NULL, DEFAULT '18:00' | Hora estándar de entrada/devolución de vehículos en formato 24h (`HH:MM`) definida por el administrador de flota. |
 | `recargo_mora_diaria_pct` | INTEGER | NOT NULL, DEFAULT 200 | Sanción por mora diaria según Cláusula 3 (ej. 200%). |
 | `recargo_admin_fotomulta_pct` | INTEGER | NOT NULL, DEFAULT 30 | Recargo administrativo por gestión de comparendos (Cláusula 6). |
+| `domicilio_habilitado` | INTEGER (boolean) | NOT NULL, DEFAULT true | Habilita o deshabilita la opción de entrega a domicilio para la sede. |
+| `radio_cobertura_km` | REAL | NOT NULL, DEFAULT 15 | Radio máximo de cobertura en kilómetros desde las coordenadas del patio. |
+| `km_incluidos_domicilio` | REAL | NOT NULL, DEFAULT 5 | Kilómetros incluidos en domicilio antes de aplicar tarifa por km adicional. |
+| `tarifa_domicilio_base` | INTEGER | NOT NULL, DEFAULT 0 | Tarifa base en COP para entregas a domicilio dentro de cobertura. |
+| `tarifa_domicilio_por_km` | INTEGER | NOT NULL, DEFAULT 0 | Recargo en COP por cada km adicional sobre `km_incluidos_domicilio`. |
+| `zona_cobertura_etiqueta` | TEXT | NOT NULL, DEFAULT 'Medellín y Área Metropolitana' | Nombre visible de la zona de cobertura del patio. |
 | `cargo_lavado_estandar` | INTEGER | NOT NULL, DEFAULT 45000 | Cargo base en COP por entrega con suciedad excesiva (Cláusula 8). |
 | `limite_km_diario` | INTEGER | NULLABLE | Límite de km por día (`NULL` = kilometraje libre). |
 | `cargo_km_adicional` | INTEGER | NOT NULL, DEFAULT 0 | Tarifa en COP por km excedido. |
 | `nit_arrendador` | TEXT | NULLABLE | NIT y razón social del arrendador para contratos PDF. |
 | `representante_legal` | TEXT | NULLABLE | Nombre del representante legal del local. |
 | `municipio_contractual` | TEXT | NOT NULL, DEFAULT 'Medellín, Antioquia' | Jurisdicción contractual por defecto. |
+| `dias_retencion_evidencia` | INTEGER | NOT NULL, DEFAULT 90 | Días de conservación de fotos/videos de entrega y devolución tras el cierre. |
 | `creado_en` | TIMESTAMP | NOT NULL | Fecha de creación. |
 | `actualizado_en` | TIMESTAMP | NOT NULL | Fecha de última modificación. |
 
@@ -320,7 +331,8 @@ Control de vigencias normativas y pólizas por unidad (SOAT, Técnico-Mecánica,
 | `fecha_expedicion` | TEXT | NULLABLE | Fecha de emisión (`YYYY-MM-DD`). |
 | `fecha_vencimiento` | TEXT | NULLABLE | Fecha de expiración (`YYYY-MM-DD`). |
 | `vigente` | INTEGER (boolean) | NOT NULL, DEFAULT true | Estado de vigencia verificado. |
-| `archivo_r2_key` | TEXT | NULLABLE | Clave del PDF o imagen en Cloudflare R2 (`BUCKET_MULTIMEDIA`). |
+| `archivo_r2_key` | TEXT | NULLABLE | Clave del PDF o imagen principal en Cloudflare R2 (`BUCKET_MULTIMEDIA`; cara delantera para `TARJETA_PROPIEDAD`). |
+| `archivo_reverso_r2_key` | TEXT | NULLABLE | Clave de la imagen trasera/reverso en Cloudflare R2 (`BUCKET_MULTIMEDIA`; usada en Licencia de tránsito `TARJETA_PROPIEDAD`). |
 | `observaciones` | TEXT | NULLABLE | Notas de auditoría documental. |
 | `verificado_por_id` | TEXT | NULLABLE, FK `user.id` | Usuario que validó el documento. |
 | `creado_en` | TIMESTAMP | NOT NULL | Creación. |
@@ -408,7 +420,12 @@ Solicitudes comerciales de alquiler, bloqueo de fechas en el calendario suizo y 
 | `dias_alquiler` | INTEGER | NOT NULL | Cantidad de días inclusivos. |
 | `estado` | TEXT | NOT NULL, DEFAULT 'PENDIENTE' | 'PENDIENTE', 'CONFIRMADA', 'EN_CURSO', 'PAUSADA', 'COMPLETADA', 'RECHAZADA', 'CANCELADA'. |
 | `modalidad_entrega` | TEXT | NOT NULL, DEFAULT 'PATIO_PRINCIPAL' | 'PATIO_PRINCIPAL', 'DOMICILIO_MEDELLIN'. |
-| `direccion_entrega` | TEXT | NULLABLE | Dirección cuando es entrega a domicilio. |
+| `direccion_entrega` | TEXT | NULLABLE | Dirección de entrega (solo si `modalidad_entrega = 'DOMICILIO_MEDELLIN'`, cubierta por Ley 1581). |
+| `entrega_latitud` | REAL | NULLABLE | Latitud WGS84 del punto de entrega a domicilio (NULL en retiro en patio). |
+| `entrega_longitud` | REAL | NULLABLE | Longitud WGS84 del punto de entrega a domicilio (NULL en retiro en patio). |
+| `entrega_referencia` | TEXT | NULLABLE | Nota de referencia (apartamento, torre, portería) para el asesor de flota en domicilio. |
+| `distancia_entrega_km` | REAL | NULLABLE | Distancia geodésica en km desde el patio hasta el punto de entrega (NULL en retiro en patio). |
+| `recargo_entrega_domicilio` | INTEGER | NOT NULL, DEFAULT 0 | Recargo calculado en servidor en COP por entrega a domicilio (incluido en `total_cotizado`). |
 | `sede_nombre` | TEXT | NOT NULL | Nombre de la sede de entrega. |
 | `token_acceso_publico` | TEXT | NULLABLE | Token firmado para consulta y cancelación segura de reservas web sin sesión. |
 | `precio_dia_cotizado` | INTEGER | NOT NULL | Tarifa diaria congelada al cotizar en COP. |
@@ -434,6 +451,7 @@ Solicitudes comerciales de alquiler, bloqueo de fechas en el calendario suizo y 
 | `motivo_rechazo` | TEXT | NULLABLE | Causal explicativa si la solicitud es rechazada. |
 | `creado_por_id` | TEXT | NULLABLE, FK `user.id` | Usuario o asesor que creó la reserva. |
 | `confirmado_por_id` | TEXT | NULLABLE, FK `user.id` | Operador que aprobó la solicitud. |
+| `evidencia_purgada_en` | TIMESTAMP | NULLABLE | Marca de purga ejecutada sobre fotos/videos de entrega y devolución. |
 | `creado_en` | TIMESTAMP | NOT NULL | Fecha de creación. |
 | `actualizado_en` | TIMESTAMP | NOT NULL | Fecha de última actualización. |
 
@@ -603,6 +621,28 @@ Checklist de autoverificación y calificación de calidad del servicio completad
 | `llaves_entregadas` | INTEGER (boolean) | NOT NULL, DEFAULT true | Confirmación de entrega de llaves/accesorios. |
 | `combustible_nivel` | TEXT | NOT NULL, DEFAULT 'MISMO_NIVEL' | 'MISMO_NIVEL', 'CARGA_COMPLETA', 'RECARGA_PENDIENTE'. |
 | `completada_en` | TIMESTAMP | NOT NULL | Fecha y hora de finalización del wizard. |
+
+#### `casos_disputa_alquiler`
+Casos de disputa o problema con el cliente que congelan la purga de evidencia multimedia y, en gravedad `GRAVE`, bloquean el vehículo como `FUERA_SERVICIO`.
+
+| Campo | Tipo | Restricciones | Descripción |
+|-------|------|---------------|-------------|
+| `id` | TEXT | PRIMARY KEY | Identificador único del caso. |
+| `local_id` | TEXT | NOT NULL, FK `locales_alquiler.id` (CASCADE) | Local propietario. |
+| `reserva_id` | TEXT | NOT NULL, FK `reservas.id` (CASCADE) | Reserva/alquiler asociado. |
+| `vehiculo_id` | TEXT | NOT NULL, FK `vehiculos.id` | Vehículo asociado. |
+| `gravedad` | TEXT | NOT NULL | `'LEVE'` o `'GRAVE'`. |
+| `motivo` | TEXT | NOT NULL | `'DANOS_VEHICULO'`, `'FOTOMULTAS'`, `'SALDO_PENDIENTE'`, `'ACCIDENTE'`, `'RETENCION_O_ROBO'`, `'OTRO'`. |
+| `descripcion` | TEXT | NOT NULL | Descripción operativa del problema. |
+| `estado` | TEXT | NOT NULL, DEFAULT 'ABIERTO' | `'ABIERTO'` o `'CERRADO'`. |
+| `resolucion` | TEXT | NULLABLE | Nota de cierre registrada por el administrador de flota. |
+| `abierto_por_id` | TEXT | NOT NULL, FK `user.id` | Operador que reportó el caso. |
+| `cerrado_por_id` | TEXT | NULLABLE, FK `user.id` | Administrador que cerró el caso. |
+| `abierto_en` | TIMESTAMP | NOT NULL | Fecha y hora de apertura. |
+| `cerrado_en` | TIMESTAMP | NULLABLE | Fecha y hora de cierre (reinicia el reloj de retención). |
+| `actualizado_en` | TIMESTAMP | NOT NULL | Última modificación. |
+
+Índices: `casos_disputa_reserva_abierto_uq (reserva_id WHERE estado = 'ABIERTO')`, `casos_disputa_vehiculo_idx (vehiculo_id, estado, gravedad)` y `casos_disputa_local_idx (local_id, estado, abierto_en)`.
 
 ---
 
@@ -832,6 +872,8 @@ erDiagram
     reservas ||--o{ puntos_inspeccion_r2 : "hallazgos R2"
     reservas ||--o{ multimedia_vehiculo : "evidencia por reserva"
     reservas ||--o| evaluaciones_entrega_cliente : "wizard autoverificacion"
+    reservas ||--o{ casos_disputa_alquiler : "retencion y disputas"
+    vehiculos ||--o{ casos_disputa_alquiler : "bloqueo si grave"
 
     inspecciones_periciales ||--o{ puntos_inspeccion_r2 : "registra puntos"
     multimedia_vehiculo ||--o{ puntos_inspeccion_r2 : "foto/video salida y retorno"
@@ -911,6 +953,8 @@ erDiagram
         string slug UK
         string ciudad
         string direccion
+        real latitud
+        real longitud
         string telefono
         string dueno_id FK
         boolean activo
@@ -923,8 +967,16 @@ erDiagram
         string local_id FK, UK
         integer abono_minimo_pct
         integer cobertura_pericial_pct
+        string hora_apertura
+        string hora_cierre
         integer recargo_mora_diaria_pct
         integer recargo_admin_fotomulta_pct
+        boolean domicilio_habilitado
+        real radio_cobertura_km
+        real km_incluidos_domicilio
+        integer tarifa_domicilio_base
+        integer tarifa_domicilio_por_km
+        string zona_cobertura_etiqueta
         integer cargo_lavado_estandar
         integer limite_km_diario
         integer cargo_km_adicional
@@ -1050,6 +1102,7 @@ erDiagram
         string fecha_vencimiento
         boolean vigente
         string archivo_r2_key
+        string archivo_reverso_r2_key
         string verificado_por_id FK
         timestamp creado_en
         timestamp actualizado_en
@@ -1113,6 +1166,12 @@ erDiagram
         integer dias_alquiler
         string estado
         string modalidad_entrega
+        string direccion_entrega
+        real entrega_latitud
+        real entrega_longitud
+        string entrega_referencia
+        real distancia_entrega_km
+        integer recargo_entrega_domicilio
         string token_acceso_publico
         integer precio_dia_cotizado
         integer subtotal_tarifa_cotizado
