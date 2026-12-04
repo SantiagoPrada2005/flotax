@@ -10,6 +10,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { navigate } from 'astro:transitions/client';
+import { prefetchHtml } from '@/lib/pwa';
 import { DICCIONARIOS, obtenerIdiomaActual, type Idioma } from '@/lib/i18n';
 import { resolverVarianteDock, type ModoPortal } from '@/lib/auth/portal-modo';
 import {
@@ -358,6 +359,8 @@ export default function BottomNavIsland({
   const isPointerDown = useRef<boolean>(false);
   const hasMovedSignificantly = useRef<boolean>(false);
   const hoverIndexRef = useRef<number>(initialActiveIndex);
+  const touchedIndexRef = useRef<number | null>(null);
+  const lastPointerNavAtRef = useRef<number>(0);
 
   const triggerHaptic = (ms: number = 8) => {
     if (typeof window !== 'undefined' && 'vibrate' in navigator) {
@@ -683,9 +686,11 @@ export default function BottomNavIsland({
       }
     };
 
-    const handleWindowPointerUp = () => {
+    const handleWindowPointerUp = (e: globalThis.PointerEvent) => {
       if (!isPointerDown.current) return;
       isPointerDown.current = false;
+      const touchedIdx = touchedIndexRef.current;
+      touchedIndexRef.current = null;
 
       if (hasMovedSignificantly.current) {
         isDraggingRef.current = false;
@@ -700,12 +705,33 @@ export default function BottomNavIsland({
 
         const targetItem = items[targetIndex];
         if (targetItem && targetItem.href !== window.location.pathname) {
+          lastPointerNavAtRef.current = Date.now();
           setLivePath(targetItem.href);
           navigate(targetItem.href);
         }
       } else {
         isDraggingRef.current = false;
         setIsDragging(false);
+
+        if (e.type === 'pointerup' && touchedIdx !== null) {
+          const targetItem = items[touchedIdx];
+          if (targetItem) {
+            setSelectedIndex(touchedIdx);
+            setHoverIndex(touchedIdx);
+            hoverIndexRef.current = touchedIdx;
+            if (touchedIdx !== targetIndexRef.current) {
+              triggerHaptic(10);
+              moveIndicatorToTab(touchedIdx);
+            }
+            if (targetItem.href !== window.location.pathname) {
+              lastPointerNavAtRef.current = Date.now();
+              setLivePath(targetItem.href);
+              navigate(targetItem.href);
+            }
+            return;
+          }
+        }
+
         setHoverIndex(selectedIndex);
         hoverIndexRef.current = selectedIndex;
       }
@@ -738,14 +764,22 @@ export default function BottomNavIsland({
     if (dockRef.current) {
       const rect = dockRef.current.getBoundingClientRect();
       const touchX = e.clientX - rect.left;
+      const touchedIdx = findClosestTabIndex(touchX);
+      touchedIndexRef.current = touchedIdx;
+
+      const touchedItem = items[touchedIdx];
+      if (touchedItem && touchedItem.href !== window.location.pathname) {
+        void prefetchHtml(touchedItem.href);
+      }
+
       const distToCurrent = Math.abs(touchX - currentCxRef.current);
       if (distToCurrent < 30) {
         initialDragCx.current = currentCxRef.current;
       } else {
-        const touchedIdx = findClosestTabIndex(touchX);
         initialDragCx.current = getTabCenter(touchedIdx);
       }
     } else {
+      touchedIndexRef.current = null;
       initialDragCx.current = currentCxRef.current;
     }
   };
@@ -753,6 +787,9 @@ export default function BottomNavIsland({
   const handleTabClick = (e: MouseEvent<HTMLAnchorElement>, index: number, href: string) => {
     e.preventDefault();
     if (hasMovedSignificantly.current) return;
+    if (e.detail > 0 && Date.now() - lastPointerNavAtRef.current < 450) {
+      return;
+    }
 
     if (index !== selectedIndex || targetIndexRef.current !== index) {
       setSelectedIndex(index);

@@ -41,6 +41,16 @@ export default function TopBarIsland({
   const [isStandalone, setIsStandalone] = useState(true);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDatasetAdmin, setIsDatasetAdmin] = useState(false);
+  const [liveTitle, setLiveTitle] = useState(title);
+  const [liveShowBack, setLiveShowBack] = useState(showBack);
+  const [liveBackHref, setLiveBackHref] = useState(backHref);
+  const [liveNavVariant, setLiveNavVariant] = useState<'admin' | 'client'>(navVariant);
+  const [liveLocalCaptacionNombre, setLiveLocalCaptacionNombre] = useState(
+    localCaptacionNombre
+  );
+  const [liveUsuarioLocalNombre, setLiveUsuarioLocalNombre] = useState(
+    usuarioLocalNombre
+  );
   const [liveModoPortal, setLiveModoPortal] = useState<'ADMIN' | 'CLIENTE'>(
     modoPortal ?? (navVariant === 'admin' ? 'ADMIN' : 'CLIENTE')
   );
@@ -48,11 +58,12 @@ export default function TopBarIsland({
   const propsRef = useRef({ modoPortal, navVariant });
   propsRef.current = { modoPortal, navVariant };
 
-  const isAdminVariant = navVariant === 'admin' || isDatasetAdmin;
-  const brandLabel = localCaptacionNombre || 'FlotaX';
+  const isAdminVariant = liveNavVariant === 'admin' || isDatasetAdmin;
+  const brandLabel = liveLocalCaptacionNombre || 'FlotaX';
   const brandHref = isAdminVariant ? '/admin' : '/catalogo';
+  const resolvedLeftClass = isAdminVariant ? 'md:left-64' : '';
 
-  const cleanSectionTitle = title
+  const cleanSectionTitle = liveTitle
     .replace(/^FlotaX\s*[—–-]\s*/i, '')
     .replace(/\s*\|\s*FlotaX$/i, '')
     .trim();
@@ -66,7 +77,8 @@ export default function TopBarIsland({
   useEffect(() => {
     setIsStandalone(isStandalonePwa());
     const syncPortalMode = () => {
-      const datasetModo = document.documentElement.dataset.portalModo;
+      const dataset = document.documentElement.dataset;
+      const datasetModo = dataset.portalModo;
       if (datasetModo === 'ADMIN' || datasetModo === 'CLIENTE') {
         setIsDatasetAdmin(datasetModo === 'ADMIN');
         setLiveModoPortal(datasetModo);
@@ -77,6 +89,25 @@ export default function TopBarIsland({
         setLiveModoPortal(
           currentModoPortal ?? (currentNavVariant === 'admin' ? 'ADMIN' : 'CLIENTE')
         );
+      }
+
+      if (dataset.topbarTitle !== undefined) {
+        setLiveTitle(dataset.topbarTitle);
+      }
+      if (dataset.topbarShowBack !== undefined) {
+        setLiveShowBack(dataset.topbarShowBack === 'true');
+      }
+      if (dataset.topbarBackHref !== undefined) {
+        setLiveBackHref(dataset.topbarBackHref);
+      }
+      if (dataset.topbarNavVariant === 'admin' || dataset.topbarNavVariant === 'client') {
+        setLiveNavVariant(dataset.topbarNavVariant);
+      }
+      if (dataset.topbarLocalCaptacion !== undefined) {
+        setLiveLocalCaptacionNombre(dataset.topbarLocalCaptacion || undefined);
+      }
+      if (dataset.topbarUsuarioLocal !== undefined) {
+        setLiveUsuarioLocalNombre(dataset.topbarUsuarioLocal || null);
       }
     };
     const handleScroll = () => setIsScrolled(window.scrollY > 10);
@@ -89,12 +120,14 @@ export default function TopBarIsland({
     syncPortalMode();
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('appinstalled', handleInstalled);
+    document.addEventListener('astro:after-swap', handleRouteSync);
     document.addEventListener('astro:page-load', handleRouteSync);
     handleScroll();
 
     return () => {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('appinstalled', handleInstalled);
+      document.removeEventListener('astro:after-swap', handleRouteSync);
       document.removeEventListener('astro:page-load', handleRouteSync);
     };
   }, []);
@@ -146,13 +179,13 @@ export default function TopBarIsland({
         isScrolled
           ? 'bg-white/90 dark:bg-[#111827]/90 backdrop-blur-xl border-b border-[#9CA3AF]/25 dark:border-white/10 shadow-[0_4px_18px_-8px_rgba(17,24,39,0.08)] dark:shadow-[0_4px_18px_-8px_rgba(0,0,0,0.4)]'
           : 'bg-[#EDEDED]/85 dark:bg-[#111827]/85 backdrop-blur-md border-b border-transparent'
-      } ${className}`}
+      } ${resolvedLeftClass} ${className.replace(/\bmd:left-64\b/g, '').trim()}`}
     >
       {/* Lado Izquierdo: Navegación Atrás o Marca Minimalista */}
       <div className="flex min-w-0 items-center gap-2">
-        {showBack ? (
+        {liveShowBack ? (
           <a
-            href={backHref}
+            href={liveBackHref}
             aria-label="Volver"
             onPointerDown={triggerHaptic}
             className="ios-press-bounce -ml-2 inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-full px-2 text-[#111827] dark:text-[#EDEDED] transition-colors hover:bg-[#111827]/6 dark:hover:bg-white/10"
@@ -274,7 +307,7 @@ export default function TopBarIsland({
           usuarioNombre={usuarioNombre}
           usuarioCorreo={usuarioCorreo}
           usuarioImagen={usuarioImagen}
-          usuarioLocalNombre={usuarioLocalNombre}
+          usuarioLocalNombre={liveUsuarioLocalNombre}
           tieneAccesoAdmin={tieneAccesoAdmin}
           modoPortal={liveModoPortal}
           onTriggerHaptic={triggerHaptic}

@@ -55,6 +55,10 @@ const isPrivateArea =
 
 const resolvedNoIndex = noindex !== undefined ? noindex : isPrivateArea;
 
+const esEscaparateLocal = Astro.url.pathname.startsWith('/c/');
+const localCaptacionEscaparate = esEscaparateLocal ? Astro.locals.localCaptacion : null;
+const topbarTitle = localCaptacionEscaparate ? localCaptacionEscaparate.nombre : title;
+
 // Inicialización de idioma y tema persistidos en cookies para renderizado SSR
 const cookieLang = Astro.cookies.get('flotax_lang')?.value;
 const idiomaInicial = cookieLang === 'en' ? 'en' : 'es';
@@ -76,6 +80,12 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
   data-autenticado={Astro.locals.usuario ? 'true' : 'false'}
   data-has-sidebar={!hideNav && isAdmin ? 'true' : 'false'}
   data-portal-modo={Astro.locals.modoPortal}
+  data-topbar-title={topbarTitle}
+  data-topbar-show-back={showBack ? 'true' : 'false'}
+  data-topbar-back-href={backHref}
+  data-topbar-nav-variant={navVariant}
+  data-topbar-local-captacion={localCaptacionEscaparate?.nombre ?? ''}
+  data-topbar-usuario-local={Astro.locals.usuario?.localActivo?.nombre ?? ''}
 >
   <head>
     <meta charset="UTF-8" />
@@ -133,10 +143,14 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
     />
     <ClientRouter />
 
-    <!-- Sincronizador de tema, idioma y transiciones horizontales durante navegación SPA -->
+    <!-- Sincronizador de tema, idioma, caché instantánea y transiciones horizontales durante navegación SPA -->
     <script>
-      import { initHorizontalPageTransitions } from '@/lib/pwa';
+      import {
+        initHorizontalPageTransitions,
+        initInstantNavigationCache,
+      } from '@/lib/pwa';
 
+      initInstantNavigationCache();
       initHorizontalPageTransitions();
 
       const sincronizarTema = () => {

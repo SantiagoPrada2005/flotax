@@ -175,7 +175,7 @@ export function initHorizontalPageTransitions(): void {
     if (event.viewTransition && typeof event.viewTransition.finished?.finally === 'function') {
       void event.viewTransition.finished.finally(cleanup);
     } else {
-      window.setTimeout(cleanup, 460);
+      window.setTimeout(cleanup, 240);
     }
   });
 }

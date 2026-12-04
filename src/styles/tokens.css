@@ -489,19 +489,19 @@ html[data-fx-page-transition]:not(.flotax-theme-transitioning)::view-transition-
 }
 
 html[data-fx-page-transition="slide-forward"]:not(.flotax-theme-transitioning)::view-transition-old(root) {
-  animation: 410ms cubic-bezier(0.22, 1, 0.36, 1) both flotaxSlideOutLeft;
+  animation: 190ms cubic-bezier(0.22, 1, 0.36, 1) both flotaxSlideOutLeft;
 }
 
 html[data-fx-page-transition="slide-forward"]:not(.flotax-theme-transitioning)::view-transition-new(root) {
-  animation: 410ms cubic-bezier(0.22, 1, 0.36, 1) both flotaxSlideInRight;
+  animation: 190ms cubic-bezier(0.22, 1, 0.36, 1) both flotaxSlideInRight;
 }
 
 html[data-fx-page-transition="slide-back"]:not(.flotax-theme-transitioning)::view-transition-old(root) {
-  animation: 410ms cubic-bezier(0.22, 1, 0.36, 1) both flotaxSlideOutRight;
+  animation: 190ms cubic-bezier(0.22, 1, 0.36, 1) both flotaxSlideOutRight;
 }
 
 html[data-fx-page-transition="slide-back"]:not(.flotax-theme-transitioning)::view-transition-new(root) {
-  animation: 410ms cubic-bezier(0.22, 1, 0.36, 1) both flotaxSlideInLeft;
+  animation: 190ms cubic-bezier(0.22, 1, 0.36, 1) both flotaxSlideInLeft;
 }
 
 @media (min-width: 768px) {

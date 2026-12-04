@@ -81,7 +81,7 @@ export default function PwaRuntimeIsland() {
       }
       navTimerRef.current = setTimeout(() => {
         setIsNavigating(true);
-      }, 120);
+      }, 80);
       navSafetyRef.current = setTimeout(() => {
         setIsNavigating(false);
       }, 8000);

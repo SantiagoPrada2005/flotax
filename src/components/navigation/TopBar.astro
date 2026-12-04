@@ -28,10 +28,14 @@ const tieneAccesoAdmin = Boolean(usuario?.localActivo || usuario?.esSuperAdmin);
 const modoPortal = Astro.locals.modoPortal;
 const esEscaparateLocal = Astro.url.pathname.startsWith('/c/');
 const localCaptacion = esEscaparateLocal ? Astro.locals.localCaptacion : null;
+const persistKey = autenticado
+  ? `flotax-top-bar-${usuario?.id ?? 'auth'}`
+  : 'flotax-top-bar-anon';
 ---
 
 <TopBarIsland
   client:load
+  transition:persist={persistKey}
   title={localCaptacion ? localCaptacion.nombre : title}
   showBack={showBack}
   backHref={backHref}

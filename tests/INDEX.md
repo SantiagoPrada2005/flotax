@@ -26,6 +26,7 @@
 | [`politicas_operativas_local.test.ts`](./politicas_operativas_local.test.ts) | Test Suite | Validación de cotizaciones sin cobertura R2, porcentaje de abono personalizable, horarios de salida/entrada y Waybill | `node:test`, `src/lib/flota/politicas-local.ts`, `src/lib/flota/disponibilidad.ts` |
 | [`portal_modo_persistencia.test.ts`](./portal_modo_persistencia.test.ts) | Test Suite | Validación de resolución y persistencia del modo portal (Cliente/Admin) | `node:test`, `src/lib/auth/portal-modo.ts` |
 | [`pwa_cache_policy.test.ts`](./pwa_cache_policy.test.ts) | Test Suite | Matriz de `Cache-Control`/`Vary` por ruta y comportamiento de `aplicarPoliticaCacheHtml` | `node:test`, `src/lib/pwa/cache-policy.ts` |
+| [`pwa_memory_nav_store.test.ts`](./pwa_memory_nav_store.test.ts) | Test Suite | Caché LRU en memoria RAM, SWR, invalidación por `flotax_rev` y extracción de módulos de islas | `node:test`, `src/lib/pwa/memory-nav-store.ts` |
 | [`rbac_permisos_alquiler.test.ts`](./rbac_permisos_alquiler.test.ts) | Test Suite | Validación de matriz RBAC, capacidades operativas y permisos según rol | `node:test`, `src/lib/auth/capacidades-alquiler.ts` |
 | [`register-loader.mjs`](./register-loader.mjs) | ESM Registration | Registra `loader-ts.mjs` con `module.register` para `node --test` | `node:module` |
 | [`reservas_origen_y_acceso.test.ts`](./reservas_origen_y_acceso.test.ts) | Test Suite | - | - |

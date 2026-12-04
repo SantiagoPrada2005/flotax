@@ -12,7 +12,7 @@ export const COOKIE_REVISION_NAVEGACION = 'flotax_rev';
 
 const OPCIONES_REVISION = {
   path: '/',
-  httpOnly: true,
+  httpOnly: false,
   secure: true,
   sameSite: 'lax',
   maxAge: 60 * 60 * 24,

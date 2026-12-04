@@ -29,6 +29,9 @@ export {
   prefetchHtml,
   prefetchRutasCalientes,
   rutasCalientes,
+  initInstantNavigationCache,
+  invalidarCacheNavegacionMemoria,
+  tieneSnapshotFresco,
 } from './navigation-cache';
 
 export {
