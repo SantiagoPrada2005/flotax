@@ -103,6 +103,7 @@ export default function MapboxCanvas({
 
   // Montaje diferido de mapbox-gl únicamente cuando existe token público válido
   useEffect(() => {
+    if (import.meta.env.SSR) return;
     if (!accessToken) {
       setMapState('fallback');
       return;

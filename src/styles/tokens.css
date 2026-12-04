@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("..");
 @import "./fonts.css";
 
 /* Configuración canónica de selector oscuro para Tailwind CSS v4 */
