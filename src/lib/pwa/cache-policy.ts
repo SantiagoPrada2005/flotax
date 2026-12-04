@@ -29,7 +29,7 @@ export const TTL_CACHE_HTML = {
   landing: 60,
   catalogo: 30,
   cliente: 10,
-  admin: 5,
+  admin: 15,
   offline: 300,
 } as const;
 
@@ -132,7 +132,7 @@ export function resolverPoliticaCacheHtml(
   }
 
   if (ruta === '/admin' || ruta.startsWith('/admin/')) {
-    return crearPolitica(TTL_CACHE_HTML.admin, TTL_CACHE_HTML.admin * 3);
+    return crearPolitica(TTL_CACHE_HTML.admin, TTL_CACHE_HTML.admin * 2);
   }
 
   if (

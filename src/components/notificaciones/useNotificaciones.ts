@@ -3,14 +3,26 @@ import { actions } from 'astro:actions';
 import type { NotificacionSelect } from '@/db/schema';
 
 const CLAVE_CONTADOR = 'flotax:notificaciones:no-leidas';
+const CLAVE_ULTIMO_SONDEO = 'flotax:notificaciones:ts';
 const INTERVALO_SONDEO_MS = 60_000;
+const THROTTLE_MONTAJE_MS = 30_000;
 const TAMANO_PAGINA = 20;
 
 export type FiltroNotificaciones = 'todas' | 'sin-leer';
 
+function lecturaRecienteDisponible(): boolean {
+  try {
+    const ultimo = Number(sessionStorage.getItem(CLAVE_ULTIMO_SONDEO));
+    return Number.isFinite(ultimo) && Date.now() - ultimo < THROTTLE_MONTAJE_MS;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Contador de no leídas para la campana. Se refresca al volver a la pestaña,
  * cada 60 s mientras está visible y cuando el Service Worker avisa de un push nuevo.
+ * Evita peticiones duplicadas durante navegaciones SPA consecutivas dentro de 30 s.
  */
 export function useContadorNotificaciones(habilitado: boolean) {
   const [contador, setContador] = useState(0);
@@ -21,6 +33,7 @@ export function useContadorNotificaciones(habilitado: boolean) {
     setContador(data.total);
     try {
       sessionStorage.setItem(CLAVE_CONTADOR, String(data.total));
+      sessionStorage.setItem(CLAVE_ULTIMO_SONDEO, String(Date.now()));
     } catch {
       /* almacenamiento no disponible: se ignora */
     }
@@ -36,12 +49,18 @@ export function useContadorNotificaciones(habilitado: boolean) {
       /* almacenamiento no disponible: se ignora */
     }
 
-    void refrescar();
+    if (!lecturaRecienteDisponible()) {
+      void refrescar();
+    }
 
     const alVolver = () => {
-      if (document.visibilityState === 'visible') void refrescar();
+      if (document.visibilityState === 'visible' && !lecturaRecienteDisponible()) {
+        void refrescar();
+      }
     };
-    const intervalo = window.setInterval(alVolver, INTERVALO_SONDEO_MS);
+    const intervalo = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refrescar();
+    }, INTERVALO_SONDEO_MS);
     const alMensaje = (evento: MessageEvent<{ type?: string }>) => {
       if (evento.data?.type === 'flotax:notificacion-nueva') void refrescar();
     };

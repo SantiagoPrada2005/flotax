@@ -112,8 +112,12 @@ export default function FleetCatalogList({ initialVehiculos }: FleetCatalogListP
       {/* 3. Cuadrícula de Vehículos Adaptativa (Móvil: 1 col, Tablet: 2 cols, PC: 3-4 cols) */}
       {filteredVehiculos.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-          {filteredVehiculos.map((vehiculo) => (
-            <VehicleCatalogCard key={vehiculo.id} vehiculo={vehiculo} />
+          {filteredVehiculos.map((vehiculo, index) => (
+            <VehicleCatalogCard
+              key={vehiculo.id}
+              vehiculo={vehiculo}
+              priority={index < 2}
+            />
           ))}
         </div>
       ) : (

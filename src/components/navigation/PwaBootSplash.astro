@@ -43,7 +43,7 @@ const TACH_CELL_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
     opacity: 0 !important;
     transform: scale(1.02) !important;
     pointer-events: none !important;
-    transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
 </style>
 
@@ -329,7 +329,7 @@ const TACH_CELL_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
     }
 
     const elapsed = performance.now() - bootStartTime;
-    const remainingDelay = Math.max(0, 750 - elapsed);
+    const remainingDelay = Math.max(0, 250 - elapsed);
 
     setTimeout(() => {
       if (isDismissed) return;
@@ -343,7 +343,7 @@ const TACH_CELL_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
       setTimeout(() => {
         splash.style.display = 'none';
         document.documentElement.classList.remove('pwa-boot-active');
-      }, 360);
+      }, 230);
     }, remainingDelay);
   };
 

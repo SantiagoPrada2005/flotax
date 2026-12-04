@@ -1,16 +1,39 @@
 /**
  * FlotaX — Service Worker Canónico para Edge SSR (Astro 7 + Cloudflare Workers)
  *
- * Estrategia de Caché Diferenciada:
- * 1. BYPASS ESTRICTO: Peticiones no-GET, /api/* (Better Auth / Webhooks) y /_actions/* (Astro Actions).
- * 2. CACHE-FIRST: Assets estáticos inmutables (/_astro/*, /icons/*, /images/*, fuentes).
- * 3. NETWORK-FIRST: Navegaciones HTML SSR. Solo se guarda HTML público de catálogo
+ * Estrategia de Caché Diferenciada (v5 Multi-Bucket con Evicción LRU):
+ * 1. BYPASS ESTRICTO: Peticiones no-GET, /_actions/*, /api/auth/* y cualquier /api/* privada.
+ * 2. CACHE-FIRST (flotax-immutable-v5): Chunks con hash y fuentes (/_astro/*, /fonts/*).
+ * 3. STALE-WHILE-REVALIDATE (flotax-assets-v5): Íconos, imágenes estáticas y manifiesto.
+ * 4. STALE-WHILE-REVALIDATE + LRU (flotax-media-v5): Fotos públicas de catálogo
+ *    (/api/multimedia/vehiculos/* sin header Range). Evidencia privada y video en bypass.
+ * 5. NETWORK-FIRST + NAVIGATION PRELOAD (flotax-pages-v5): Solo HTML público de catálogo
  *    (/catalogo, /c/, /vehiculos/, /offline); el HTML privado nunca entra en Cache Storage.
- *    La velocidad de navegación la resuelve la caché HTTP privada del navegador.
- * 4. NAVIGATION PRELOAD: reduce la latencia de las navegaciones completas.
  */
 
-const CACHE_VERSION = 'flotax-static-v4';
+const CACHE_IMMUTABLE = 'flotax-immutable-v5';
+const CACHE_ASSETS = 'flotax-assets-v5';
+const CACHE_MEDIA = 'flotax-media-v5';
+const CACHE_PAGES = 'flotax-pages-v5';
+
+const ACTIVE_CACHES = [
+  CACHE_IMMUTABLE,
+  CACHE_ASSETS,
+  CACHE_MEDIA,
+  CACHE_PAGES,
+];
+
+const MAX_ENTRIES = {
+  [CACHE_IMMUTABLE]: 120,
+  [CACHE_ASSETS]: 60,
+  [CACHE_MEDIA]: 60,
+  [CACHE_PAGES]: 25,
+};
+
+const PRECACHE_IMMUTABLE = [
+  '/fonts/inter-latin.woff2',
+  '/fonts/space-grotesk-latin.woff2',
+];
 
 const PRECACHE_ASSETS = [
   '/manifest.webmanifest',
@@ -19,10 +42,9 @@ const PRECACHE_ASSETS = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
-  '/fonts/inter-latin.woff2',
-  '/fonts/space-grotesk-latin.woff2',
-  '/offline',
 ];
+
+const PRECACHE_PAGES = ['/offline'];
 
 const OFFLINE_FALLBACK_HTML = `<!doctype html>
 <html lang="es">
@@ -300,11 +322,9 @@ const OFFLINE_FALLBACK_HTML = `<!doctype html>
       <p>Verifica tu señal móvil o Wi-Fi en el patio. No cierres la aplicación: FlotaX sincronizará la disponibilidad en cuanto regrese la conexión.</p>
 
       <div class="cache-box">
-        <span class="cache-label">VISTAS GUARDADAS EN ESTE DISPOSITIVO (CACHÉ LOCAL)</span>
-        <div class="cache-grid">
-          <a class="cache-pill" href="/catalogo">/catalogo</a>
-          <a class="cache-pill" href="/reservas">/reservas</a>
-          <a class="cache-pill" href="/admin">/admin</a>
+        <span class="cache-label">VISTA PÚBLICA DISPONIBLE EN DISPOSITIVO (CACHÉ LOCAL)</span>
+        <div class="cache-grid" style="grid-template-columns: 1fr;">
+          <a class="cache-pill" href="/catalogo">Explorar catálogo guardado (/catalogo)</a>
         </div>
       </div>
 
@@ -329,12 +349,42 @@ const OFFLINE_FALLBACK_HTML = `<!doctype html>
 </body>
 </html>`;
 
+async function recortarCache(cacheName, maxEntries) {
+  if (!maxEntries || maxEntries <= 0) {
+    return;
+  }
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    const exceso = keys.length - maxEntries;
+    if (exceso > 0) {
+      await Promise.all(keys.slice(0, exceso).map((key) => cache.delete(key)));
+    }
+  } catch {
+    // Mejor esfuerzo: no interrumpir la respuesta si falla el recorte
+  }
+}
+
+async function cachePutConLimite(cacheName, request, response) {
+  if (!response || response.status !== 200 || response.type === 'opaque') {
+    return;
+  }
+  try {
+    const cache = await caches.open(cacheName);
+    await cache.put(request, response);
+    await recortarCache(cacheName, MAX_ENTRIES[cacheName]);
+  } catch {
+    // Ignorar errores de cuota en dispositivos con almacenamiento restringido
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_VERSION)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
-      .then(() => self.skipWaiting())
+    Promise.all([
+      caches.open(CACHE_IMMUTABLE).then((cache) => cache.addAll(PRECACHE_IMMUTABLE)),
+      caches.open(CACHE_ASSETS).then((cache) => cache.addAll(PRECACHE_ASSETS)),
+      caches.open(CACHE_PAGES).then((cache) => cache.addAll(PRECACHE_PAGES)),
+    ]).then(() => self.skipWaiting())
   );
 });
 
@@ -346,7 +396,7 @@ self.addEventListener('activate', (event) => {
         .then((keys) =>
           Promise.all(
             keys
-              .filter((key) => key !== CACHE_VERSION)
+              .filter((key) => !ACTIVE_CACHES.includes(key))
               .map((staleKey) => caches.delete(staleKey))
           )
         ),
@@ -365,15 +415,49 @@ function esHtmlPublicoCacheable(pathname) {
   );
 }
 
-function isStaticAssetPathname(pathname) {
+function esAssetInmutable(pathname) {
+  return pathname.startsWith('/_astro/') || pathname.startsWith('/fonts/');
+}
+
+function esAssetPublicoRevalidable(pathname) {
   return (
-    pathname.startsWith('/_astro/') ||
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/images/') ||
-    pathname.startsWith('/fonts/') ||
     pathname === '/favicon.svg' ||
     pathname === '/apple-touch-icon.png' ||
     pathname === '/manifest.webmanifest'
+  );
+}
+
+function esMultimediaCatalogoCacheable(pathname, request) {
+  return pathname.startsWith('/api/multimedia/vehiculos/') && !request.headers.has('range');
+}
+
+function responderStaleWhileRevalidate(event, cacheName, request) {
+  return caches.open(cacheName).then((cache) =>
+    cache.match(request).then((cachedResponse) => {
+      const fetchPromise = fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            event.waitUntil(
+              cachePutConLimite(cacheName, request, networkResponse.clone())
+            );
+          }
+          return networkResponse;
+        })
+        .catch(
+          () =>
+            cachedResponse ||
+            new Response('', { status: 504, statusText: 'Offline' })
+        );
+
+      if (cachedResponse) {
+        event.waitUntil(fetchPromise);
+        return cachedResponse;
+      }
+
+      return fetchPromise;
+    })
   );
 }
 
@@ -392,36 +476,47 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Bypass estricto para endpoints de API (Better Auth, OAuth) y Astro Server Actions
-  if (
-    isSameOrigin &&
-    (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_actions/'))
-  ) {
+  // 2. Bypass estricto para Astro Server Actions y rutas /api/* excepto fotos públicas de catálogo
+  const esMediaCatalogo = esMultimediaCatalogoCacheable(url.pathname, request);
+  if (url.pathname.startsWith('/_actions/') || (url.pathname.startsWith('/api/') && !esMediaCatalogo)) {
     return;
   }
 
-  // 3. Cache-First para assets estáticos inmutables y fuentes tipográficas
-  if (isSameOrigin && isStaticAssetPathname(url.pathname)) {
+  // 3. Stale-While-Revalidate con LRU para fotografías públicas del catálogo en R2
+  if (esMediaCatalogo) {
+    event.respondWith(responderStaleWhileRevalidate(event, CACHE_MEDIA, request));
+    return;
+  }
+
+  // 4. Cache-First con LRU para chunks con hash (/_astro/*) y fuentes locales
+  if (esAssetInmutable(url.pathname)) {
     event.respondWith(
-      caches.match(request).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        return fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_VERSION).then((cache) => {
-              cache.put(request, responseClone);
-            });
+      caches.open(CACHE_IMMUTABLE).then((cache) =>
+        cache.match(request).then((cachedResponse) => {
+          if (cachedResponse) {
+            return cachedResponse;
           }
-          return networkResponse;
-        });
-      })
+          return fetch(request).then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              event.waitUntil(
+                cachePutConLimite(CACHE_IMMUTABLE, request, networkResponse.clone())
+              );
+            }
+            return networkResponse;
+          });
+        })
+      )
     );
     return;
   }
 
-  // 4. Network-First para documentos HTML. Solo se cachea HTML público de catálogo:
+  // 5. Stale-While-Revalidate para assets estáticos sin hash (/icons/*, /images/*, manifiesto)
+  if (esAssetPublicoRevalidable(url.pathname)) {
+    event.respondWith(responderStaleWhileRevalidate(event, CACHE_ASSETS, request));
+    return;
+  }
+
+  // 6. Network-First para documentos HTML. Solo se cachea HTML público de catálogo:
   // las páginas privadas (admin, reservas, perfil) nunca se guardan en Cache Storage.
   const acceptHeader = request.headers.get('accept') || '';
   if (request.mode === 'navigate' || acceptHeader.includes('text/html')) {
@@ -445,10 +540,9 @@ self.addEventListener('fetch', (event) => {
           !networkResponse.redirected &&
           esHtmlPublicoCacheable(url.pathname)
         ) {
-          const responseClone = networkResponse.clone();
-          caches.open(CACHE_VERSION).then((cache) => {
-            cache.put(request, responseClone);
-          });
+          event.waitUntil(
+            cachePutConLimite(CACHE_PAGES, request, networkResponse.clone())
+          );
         }
 
         return networkResponse;

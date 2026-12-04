@@ -42,9 +42,17 @@ describe('resolverPoliticaCacheHtml', () => {
     }
   });
 
-  test('admin usa 5 s y cliente 10 s', () => {
-    assert.equal(obtenerPolitica('/admin').ttlSegundos, 5);
-    assert.equal(obtenerPolitica('/admin/flota').ttlSegundos, 5);
+  test('admin usa 15 s y cliente 10 s', () => {
+    assert.equal(obtenerPolitica('/admin').ttlSegundos, 15);
+    assert.equal(
+      obtenerPolitica('/admin').cacheControl,
+      'private, max-age=15, stale-while-revalidate=30'
+    );
+    assert.equal(obtenerPolitica('/admin/flota').ttlSegundos, 15);
+    assert.equal(
+      obtenerPolitica('/admin/flota').cacheControl,
+      'private, max-age=15, stale-while-revalidate=30'
+    );
     assert.equal(obtenerPolitica('/reservas/abc').ttlSegundos, 10);
     assert.equal(obtenerPolitica('/perfil').ttlSegundos, 10);
     assert.equal(obtenerPolitica('/notificaciones').ttlSegundos, 10);

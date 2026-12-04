@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { navigate } from 'astro:transitions/client';
 import {
   type BeforeInstallPromptEvent,
@@ -13,8 +13,9 @@ import {
   registerPwaServiceWorker,
   rutasCalientes,
 } from '@/lib/pwa';
-import IosInstallGuideModal from './IosInstallGuideModal';
-import FlotaxLoadingScreen from './FlotaxLoadingScreen';
+
+const IosInstallGuideModal = lazy(() => import('./IosInstallGuideModal'));
+const FlotaxLoadingScreen = lazy(() => import('./FlotaxLoadingScreen'));
 
 const FULLSCREEN_NO_DOCK_PATHS: ReadonlyArray<string> = [
   '/',
@@ -371,11 +372,15 @@ export default function PwaRuntimeIsland() {
       <>
         {navProgress}
         {offlinePill}
-        <FlotaxLoadingScreen
-          isVisible={isRouteLoading}
-          variant={loadingVariant}
-          {...(loadingLabel !== undefined ? { statusLabel: loadingLabel } : {})}
-        />
+        {isRouteLoading && (
+          <Suspense fallback={null}>
+            <FlotaxLoadingScreen
+              isVisible={isRouteLoading}
+              variant={loadingVariant}
+              {...(loadingLabel !== undefined ? { statusLabel: loadingLabel } : {})}
+            />
+          </Suspense>
+        )}
       </>
     );
   }
@@ -391,11 +396,15 @@ export default function PwaRuntimeIsland() {
     <>
       {navProgress}
       {offlinePill}
-      <FlotaxLoadingScreen
-        isVisible={isRouteLoading}
-        variant={loadingVariant}
-        {...(loadingLabel !== undefined ? { statusLabel: loadingLabel } : {})}
-      />
+      {isRouteLoading && (
+        <Suspense fallback={null}>
+          <FlotaxLoadingScreen
+            isVisible={isRouteLoading}
+            variant={loadingVariant}
+            {...(loadingLabel !== undefined ? { statusLabel: loadingLabel } : {})}
+          />
+        </Suspense>
+      )}
 
       {/* Toast de Confirmación tras Instalar */}
       {justInstalled && (
@@ -489,16 +498,20 @@ export default function PwaRuntimeIsland() {
       )}
 
       {/* Asistente Visual Interactivo con Recortes de Video de iOS */}
-      <IosInstallGuideModal
-        isOpen={showGuideSheet}
-        isTopRightShare={isTopRightShare}
-        hasDeferredPrompt={hasDeferredPrompt}
-        isInstalling={isInstalling}
-        onClose={() => setShowGuideSheet(false)}
-        onPrimaryInstallClick={() => {
-          void handlePrimaryInstallClick();
-        }}
-      />
+      {showGuideSheet && (
+        <Suspense fallback={null}>
+          <IosInstallGuideModal
+            isOpen={showGuideSheet}
+            isTopRightShare={isTopRightShare}
+            hasDeferredPrompt={hasDeferredPrompt}
+            isInstalling={isInstalling}
+            onClose={() => setShowGuideSheet(false)}
+            onPrimaryInstallClick={() => {
+              void handlePrimaryInstallClick();
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

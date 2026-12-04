@@ -3,6 +3,7 @@ import type { VehiculoItem } from '@/lib/flota/types';
 
 export interface VehicleCatalogCardProps {
   vehiculo: VehiculoItem;
+  priority?: boolean | undefined;
 }
 
 const COP_FORMATTER = new Intl.NumberFormat('es-CO', {
@@ -11,7 +12,10 @@ const COP_FORMATTER = new Intl.NumberFormat('es-CO', {
   maximumFractionDigits: 0,
 });
 
-export default function VehicleCatalogCard({ vehiculo }: VehicleCatalogCardProps) {
+export default function VehicleCatalogCard({
+  vehiculo,
+  priority = false,
+}: VehicleCatalogCardProps) {
   const [isFavorite, setIsFavorite] = useState(false);
 
   const formatPrecio = (precio: number) => COP_FORMATTER.format(precio);
@@ -46,7 +50,8 @@ export default function VehicleCatalogCard({ vehiculo }: VehicleCatalogCardProps
           src={vehiculo.imagenUrl}
           alt={`${vehiculo.marca} ${vehiculo.modelo}`}
           className="h-full w-full object-cover object-center block"
-          loading="lazy"
+          loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : 'auto'}
           decoding="async"
         />
 

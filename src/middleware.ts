@@ -11,6 +11,7 @@ import {
 } from '@/lib/auth/portal-modo';
 import {
   COOKIE_LOCAL_CAPTACION,
+  LOCAL_CANONICO_DEFECTO,
   obtenerLocalPorSlugOId,
   registrarCaptacionClienteEnLocal,
 } from '@/lib/flota/locales-captacion';
@@ -123,108 +124,129 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return await servir();
   }
 
-  try {
-    const originHeader = context.request.headers.get('origin');
-    const requestOrigin =
-      (originHeader && !originHeader.includes('google.com') ? originHeader : undefined) ||
-      context.url.origin;
+  const cookieHeader = context.request.headers.get('cookie') ?? '';
+  const tieneCookieSesion = cookieHeader.includes('better-auth.session_token');
 
-    const auth = createAuth(d1, env, {
-      baseURL: requestOrigin,
-      trustedOrigins: requestOrigin ? [requestOrigin] : [],
-    });
-    const sessionData = await auth.api.getSession({
-      headers: context.request.headers,
-    });
+  if (tieneCookieSesion) {
+    try {
+      const originHeader = context.request.headers.get('origin');
+      const requestOrigin =
+        (originHeader && !originHeader.includes('google.com') ? originHeader : undefined) ||
+        context.url.origin;
 
-    if (sessionData?.user && sessionData?.session) {
-      const rawUser = sessionData.user;
+      const auth = createAuth(d1, env, {
+        baseURL: requestOrigin,
+        trustedOrigins: requestOrigin ? [requestOrigin] : [],
+      });
+      const sessionData = await auth.api.getSession({
+        headers: context.request.headers,
+      });
 
-      // Solo hidratar sesión activa si el usuario no se encuentra suspendido
-      if (rawUser.activo !== false) {
-        context.locals.user = rawUser;
-        context.locals.session = sessionData.session;
+      if (sessionData?.user && sessionData?.session) {
+        const rawUser = sessionData.user;
 
-        // 5. Resolver contexto de negocio perimetral (local activo y roles RBAC)
-        const db = getDb(d1);
-        const localIdSolicitado =
-          context.cookies.get('movix_local_activo')?.value ||
-          context.request.headers.get('x-local-id');
+        // Solo hidratar sesión activa si el usuario no se encuentra suspendido
+        if (rawUser.activo !== false) {
+          context.locals.user = rawUser;
+          context.locals.session = sessionData.session;
 
-        const localActivo = await resolveLocalActivo(
-          db,
-          rawUser.id,
-          rawUser.localOrigenId,
-          localIdSolicitado
-        );
+          // 5. Resolver contexto de negocio perimetral (local activo y roles RBAC)
+          const db = getDb(d1);
+          const localIdSolicitado =
+            context.cookies.get('movix_local_activo')?.value ||
+            context.request.headers.get('x-local-id');
 
-        // Si el cliente tiene local de captación por cookie, vincularlo en D1 (anti-fuga)
-        if (context.locals.localCaptacion) {
-          await registrarCaptacionClienteEnLocal(
+          const localActivo = await resolveLocalActivo(
             db,
             rawUser.id,
-            context.locals.localCaptacion.id
-          );
-        } else if (rawUser.localOrigenId) {
-          // Si no tenía la cookie pero ya fue captado antes en D1, restaurar su perímetro
-          const localOrigen = await obtenerLocalPorSlugOId(
             rawUser.localOrigenId,
-            db
+            localIdSolicitado
           );
-          if (localOrigen) {
-            context.locals.localCaptacion = localOrigen;
+
+          // Vincular captación en D1 solo cuando aún no está vinculada al mismo local
+          if (
+            context.locals.localCaptacion &&
+            rawUser.localOrigenId !== context.locals.localCaptacion.id
+          ) {
+            await registrarCaptacionClienteEnLocal(
+              db,
+              rawUser.id,
+              context.locals.localCaptacion.id
+            );
+          } else if (!context.locals.localCaptacion && rawUser.localOrigenId) {
+            if (localActivo && localActivo.id === rawUser.localOrigenId) {
+              context.locals.localCaptacion = {
+                id: localActivo.id,
+                nombre: localActivo.nombre,
+                slug: localActivo.slug,
+                ciudad: localActivo.ciudad ?? LOCAL_CANONICO_DEFECTO.ciudad,
+                direccion: localActivo.direccion ?? null,
+                latitud: localActivo.latitud ?? LOCAL_CANONICO_DEFECTO.latitud,
+                longitud: localActivo.longitud ?? LOCAL_CANONICO_DEFECTO.longitud,
+                telefono: localActivo.telefono ?? null,
+              };
+            } else {
+              // Si no tenía la cookie pero ya fue captado antes en D1, restaurar su perímetro
+              const localOrigen = await obtenerLocalPorSlugOId(
+                rawUser.localOrigenId,
+                db
+              );
+              if (localOrigen) {
+                context.locals.localCaptacion = localOrigen;
+              }
+            }
           }
-        }
 
-        // 6. Hidratar modelo de dominio FlotaX en locals
-        context.locals.usuario = {
-          id: rawUser.id,
-          nombre: rawUser.name,
-          correo: rawUser.email,
-          telefono: rawUser.telefono ?? null,
-          tipoDocumento: rawUser.tipoDocumento ?? null,
-          numeroDocumento: rawUser.numeroDocumento ?? null,
-          esSuperAdmin: Boolean(rawUser.esSuperAdmin),
-          activo: rawUser.activo !== undefined ? Boolean(rawUser.activo) : true,
-          localOrigenId:
-            rawUser.localOrigenId ?? context.locals.localCaptacion?.id ?? null,
-          imagen: rawUser.image ?? null,
-          localActivo,
-        };
+          // 6. Hidratar modelo de dominio FlotaX en locals
+          context.locals.usuario = {
+            id: rawUser.id,
+            nombre: rawUser.name,
+            correo: rawUser.email,
+            telefono: rawUser.telefono ?? null,
+            tipoDocumento: rawUser.tipoDocumento ?? null,
+            numeroDocumento: rawUser.numeroDocumento ?? null,
+            esSuperAdmin: Boolean(rawUser.esSuperAdmin),
+            activo: rawUser.activo !== undefined ? Boolean(rawUser.activo) : true,
+            localOrigenId:
+              rawUser.localOrigenId ?? context.locals.localCaptacion?.id ?? null,
+            imagen: rawUser.image ?? null,
+            localActivo,
+          };
 
-        const tieneRolPatio = Boolean(localActivo && localActivo.rol !== 'USUARIO');
-        const esSuperAdmin = Boolean(rawUser.esSuperAdmin);
-        const esPersonal = esUsuarioPersonal(context.locals.usuario);
-        const cookieModo = context.cookies.get(COOKIE_PORTAL_MODO)?.value;
+          const tieneRolPatio = Boolean(localActivo && localActivo.rol !== 'USUARIO');
+          const esSuperAdmin = Boolean(rawUser.esSuperAdmin);
+          const esPersonal = esUsuarioPersonal(context.locals.usuario);
+          const cookieModo = context.cookies.get(COOKIE_PORTAL_MODO)?.value;
 
-        context.locals.modoPortal = resolverModoPortalInicial(
-          { esSuperAdmin, tieneRolPatio },
-          cookieModo
-        );
-
-        if (esPersonal && !cookieModo) {
-          context.cookies.set(
-            COOKIE_PORTAL_MODO,
-            context.locals.modoPortal,
-            COOKIE_PORTAL_OPTIONS
+          context.locals.modoPortal = resolverModoPortalInicial(
+            { esSuperAdmin, tieneRolPatio },
+            cookieModo
           );
-        }
 
-        // 7. Enriquecer el logger de locals con el contexto del usuario autenticado
-        context.locals.logger = baseLogger.withContext({
-          userId: rawUser.id,
-          localId: localActivo?.id ?? context.locals.localCaptacion?.id,
-        });
+          if (esPersonal && !cookieModo) {
+            context.cookies.set(
+              COOKIE_PORTAL_MODO,
+              context.locals.modoPortal,
+              COOKIE_PORTAL_OPTIONS
+            );
+          }
+
+          // 7. Enriquecer el logger de locals con el contexto del usuario autenticado
+          context.locals.logger = baseLogger.withContext({
+            userId: rawUser.id,
+            localId: localActivo?.id ?? context.locals.localCaptacion?.id,
+          });
+        }
       }
+    } catch (error) {
+      await baseLogger.error('Error al resolver sesión o roles en middleware', error, {
+        module: 'middleware-auth',
+      });
+      context.locals.user = null;
+      context.locals.session = null;
+      context.locals.usuario = null;
+      context.locals.modoPortal = 'CLIENTE';
     }
-  } catch (error) {
-    await baseLogger.error('Error al resolver sesión o roles en middleware', error, {
-      module: 'middleware-auth',
-    });
-    context.locals.user = null;
-    context.locals.session = null;
-    context.locals.usuario = null;
-    context.locals.modoPortal = 'CLIENTE';
   }
 
   // 8. Control de acceso perimetral y redirección de rutas
@@ -265,7 +287,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
 
     context.locals.modoPortal = 'ADMIN';
-    context.cookies.set(COOKIE_PORTAL_MODO, 'ADMIN', COOKIE_PORTAL_OPTIONS);
+    if (context.cookies.get(COOKIE_PORTAL_MODO)?.value !== 'ADMIN') {
+      context.cookies.set(COOKIE_PORTAL_MODO, 'ADMIN', COOKIE_PORTAL_OPTIONS);
+    }
 
     // Si tiene inducción pendiente en este local, forzar paso por /admin/onboarding
     const requiereOnboarding =

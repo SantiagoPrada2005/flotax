@@ -52,7 +52,7 @@ No se puede hacer que un SSR no cacheado responda en 0 ms. "Instantáneo" exige 
 | `/catalogo`, `/c/[...]`, `/vehiculos/[...]` | 30 s | 60 s | Inventario; la reserva valida en servidor |
 | `/reservas`, `/alquilar/[...]` | 10 s | 30 s | Datos personales; frescura corta |
 | `/perfil`, `/notificaciones` | 10 s | 30 s | Datos personales |
-| `/admin/[...]` | 5 s | 15 s | Operación de patio; invalidación por mutación |
+| `/admin/[...]` | 15 s | 30 s | Operación de patio; invalidación por mutación |
 | `/offline` | 300 s | 600 s | Respaldo offline |
 | `/login`, `/registro`, `/home`, 404, 500 | `no-store` | — | Sesión, redirects y errores |
 | `/api/`, `/_actions/`, `/_server-islands/`, `/_astro/`, assets, `sw.js`, manifiesto | Sin política | — | Bypass |
@@ -71,7 +71,7 @@ Rutas nuevas no mapeadas reciben `private, max-age=0, must-revalidate` como red 
 | Runtime | [`PwaRuntimeIsland.tsx`](../src/components/navigation/PwaRuntimeIsland.tsx) | Barra de progreso, listeners del router, calentamiento por rol |
 | Layout | [`LayoutApp.astro`](../src/layouts/LayoutApp.astro) | `data-autenticado` para la isla persistida |
 | Dock | [`BottomNavIsland.tsx`](../src/components/navigation/BottomNavIsland.tsx) | Tab activo inmediato + prefetch |
-| SW | [`public/sw.js`](../public/sw.js) | Caché HTML solo pública, v4, Navigation Preload |
+| SW | [`public/sw.js`](../public/sw.js) | Caché multi-bucket v5 con LRU (inmutable, assets, fotos públicas R2 y HTML público), Navigation Preload |
 | Tests | [`tests/pwa_cache_policy.test.ts`](../tests/pwa_cache_policy.test.ts) | Matriz de rutas y cabeceras |
 
 ## 6. Consecuencias

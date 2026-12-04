@@ -50,7 +50,7 @@ if (puedeConfigurarPoliticas && usuario?.localActivo && env.DB) {
   <div class="w-full pb-20">
     <ConfiguracionIsland client:load />
     {puedeConfigurarPoliticas && (
-      <RetencionPoliticaCard client:load diasInicial={diasRetencionInicial} />
+      <RetencionPoliticaCard client:visible diasInicial={diasRetencionInicial} />
     )}
   </div>
 </LayoutApp>

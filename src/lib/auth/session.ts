@@ -8,6 +8,11 @@ export interface LocalActivoSesion {
   id: string;
   nombre: string;
   slug: string;
+  ciudad?: string | null | undefined;
+  direccion?: string | null | undefined;
+  latitud?: number | null | undefined;
+  longitud?: number | null | undefined;
+  telefono?: string | null | undefined;
   rol: RolSistema;
   esDueno: boolean;
   onboardingCompletado: boolean;
@@ -87,6 +92,11 @@ export async function resolveLocalActivo(
         localId: localesAlquiler.id,
         nombreLocal: localesAlquiler.nombre,
         slugLocal: localesAlquiler.slug,
+        ciudadLocal: localesAlquiler.ciudad,
+        direccionLocal: localesAlquiler.direccion,
+        latitudLocal: localesAlquiler.latitud,
+        longitudLocal: localesAlquiler.longitud,
+        telefonoLocal: localesAlquiler.telefono,
         rol: miembrosLocal.rol,
         duenoId: localesAlquiler.duenoId,
         localActivo: localesAlquiler.activo,
@@ -109,6 +119,11 @@ export async function resolveLocalActivo(
         id: match.localId,
         nombre: match.nombreLocal,
         slug: match.slugLocal,
+        ciudad: match.ciudadLocal,
+        direccion: match.direccionLocal,
+        latitud: match.latitudLocal,
+        longitud: match.longitudLocal,
+        telefono: match.telefonoLocal,
         rol: match.rol,
         esDueno: match.duenoId === usuarioId,
         onboardingCompletado: Boolean(match.onboardingCompletado),
@@ -122,6 +137,11 @@ export async function resolveLocalActivo(
       localId: localesAlquiler.id,
       nombreLocal: localesAlquiler.nombre,
       slugLocal: localesAlquiler.slug,
+      ciudadLocal: localesAlquiler.ciudad,
+      direccionLocal: localesAlquiler.direccion,
+      latitudLocal: localesAlquiler.latitud,
+      longitudLocal: localesAlquiler.longitud,
+      telefonoLocal: localesAlquiler.telefono,
       rol: miembrosLocal.rol,
       duenoId: localesAlquiler.duenoId,
       localActivo: localesAlquiler.activo,
@@ -143,6 +163,11 @@ export async function resolveLocalActivo(
       id: primerMatch.localId,
       nombre: primerMatch.nombreLocal,
       slug: primerMatch.slugLocal,
+      ciudad: primerMatch.ciudadLocal,
+      direccion: primerMatch.direccionLocal,
+      latitud: primerMatch.latitudLocal,
+      longitud: primerMatch.longitudLocal,
+      telefono: primerMatch.telefonoLocal,
       rol: primerMatch.rol,
       esDueno: primerMatch.duenoId === usuarioId,
       onboardingCompletado: Boolean(primerMatch.onboardingCompletado),
@@ -156,6 +181,11 @@ export async function resolveLocalActivo(
         id: localesAlquiler.id,
         nombre: localesAlquiler.nombre,
         slug: localesAlquiler.slug,
+        ciudad: localesAlquiler.ciudad,
+        direccion: localesAlquiler.direccion,
+        latitud: localesAlquiler.latitud,
+        longitud: localesAlquiler.longitud,
+        telefono: localesAlquiler.telefono,
         duenoId: localesAlquiler.duenoId,
         activo: localesAlquiler.activo,
       })
@@ -169,6 +199,11 @@ export async function resolveLocalActivo(
         id: matchOrigen.id,
         nombre: matchOrigen.nombre,
         slug: matchOrigen.slug,
+        ciudad: matchOrigen.ciudad,
+        direccion: matchOrigen.direccion,
+        latitud: matchOrigen.latitud,
+        longitud: matchOrigen.longitud,
+        telefono: matchOrigen.telefono,
         rol: 'USUARIO',
         esDueno: false,
         onboardingCompletado: true, // Clientes no requieren inducción operativa de patio

@@ -1,6 +1,58 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 
+const CACHE_CONTROL_PUBLICO =
+  'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
+const CACHE_CONTROL_PRIVADO = 'private, max-age=3600';
+
+interface CacheStorageConDefault extends CacheStorage {
+  readonly default?: Cache;
+}
+
+function obtenerCachePerimetral(): Cache | null {
+  if (typeof caches === 'undefined') {
+    return null;
+  }
+  const storage: CacheStorageConDefault = caches;
+  return storage.default ?? null;
+}
+
+function aStreamWeb(
+  stream: import('@cloudflare/workers-types').ReadableStream<Uint8Array>
+): ReadableStream<Uint8Array> {
+  const reader = stream.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const chunk = await reader.read();
+      if (chunk.done) {
+        controller.close();
+        return;
+      }
+      if (chunk.value instanceof Uint8Array) {
+        controller.enqueue(chunk.value);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason);
+    },
+  });
+}
+function esMultimediaPublicaCatalogo(keyNormalizada: string): boolean {
+  return keyNormalizada.startsWith('vehiculos/');
+}
+
+function etagsCoinciden(ifNoneMatch: string | null, etag: string | null): boolean {
+  if (!ifNoneMatch || !etag) {
+    return false;
+  }
+  const normalizar = (valor: string): string =>
+    valor.trim().replace(/^W\//i, '').replace(/^"+|"+$/g, '');
+  const etagObjetivo = normalizar(etag);
+  return ifNoneMatch
+    .split(',')
+    .some((candidato) => candidato.trim() === '*' || normalizar(candidato) === etagObjetivo);
+}
+
 /**
  * Parseador seguro de cabecera HTTP `Range: bytes=start-end` para streaming de video en WebKit/iOS.
  */
@@ -31,7 +83,8 @@ function parseRangeHeader(
 /**
  * Endpoint de entrega perimetral de objetos multimedia almacenados en Cloudflare R2 (BUCKET_MULTIMEDIA).
  * Soporta imágenes periciales, miniaturas (`poster_r2_key`), documentos PDF y streaming de video
- * con soporte para peticiones parciales (`206 Partial Content` / `Accept-Ranges: bytes`).
+ * con soporte para peticiones parciales (`206 Partial Content` / `Accept-Ranges: bytes`),
+ * validación condicional (`304 Not Modified`) y caché perimetral para fotos públicas de catálogo.
  */
 export const GET: APIRoute = async ({ params, request }) => {
   const key = params.key;
@@ -52,6 +105,34 @@ export const GET: APIRoute = async ({ params, request }) => {
     });
   }
 
+  const rangeReq = parseRangeHeader(request.headers.get('range'));
+  const esPublica = esMultimediaPublicaCatalogo(keyNormalizada);
+  const ifNoneMatch = request.headers.get('if-none-match');
+  const cachePerimetral = esPublica && !rangeReq ? obtenerCachePerimetral() : null;
+  const cacheKey = cachePerimetral
+    ? new Request(new URL(request.url).toString(), { method: 'GET' })
+    : null;
+
+  if (cachePerimetral && cacheKey) {
+    try {
+      const cached = await cachePerimetral.match(cacheKey);
+      if (cached) {
+        const cachedEtag = cached.headers.get('etag');
+        if (etagsCoinciden(ifNoneMatch, cachedEtag)) {
+          const headers304 = new Headers();
+          if (cachedEtag) {
+            headers304.set('etag', cachedEtag);
+          }
+          headers304.set('cache-control', CACHE_CONTROL_PUBLICO);
+          return new Response(null, { status: 304, headers: headers304 });
+        }
+        return cached;
+      }
+    } catch {
+      // Continuar hacia R2 si la Cache API no está disponible en el entorno local
+    }
+  }
+
   const bucket = env.BUCKET_MULTIMEDIA;
   if (!bucket) {
     return new Response(
@@ -61,7 +142,6 @@ export const GET: APIRoute = async ({ params, request }) => {
   }
 
   try {
-    const rangeReq = parseRangeHeader(request.headers.get('range'));
     const object = rangeReq
       ? await bucket.get(key, { range: rangeReq })
       : await bucket.get(key);
@@ -72,6 +152,9 @@ export const GET: APIRoute = async ({ params, request }) => {
         { status: 404 }
       );
     }
+
+    const cacheControl =
+      esPublica && !rangeReq ? CACHE_CONTROL_PUBLICO : CACHE_CONTROL_PRIVADO;
 
     const headers = new Headers();
     if (object.httpMetadata?.contentType) {
@@ -85,9 +168,15 @@ export const GET: APIRoute = async ({ params, request }) => {
     }
     headers.set('etag', object.httpEtag);
     headers.set('accept-ranges', 'bytes');
-    headers.set('cache-control', 'private, max-age=3600, s-maxage=86400');
+    headers.set('cache-control', cacheControl);
 
-    const bodyBuffer = await object.arrayBuffer();
+    if (!rangeReq && etagsCoinciden(ifNoneMatch, object.httpEtag)) {
+      await object.body?.cancel().catch(() => undefined);
+      return new Response(null, {
+        status: 304,
+        headers,
+      });
+    }
 
     if (rangeReq) {
       const start = rangeReq.offset;
@@ -98,19 +187,29 @@ export const GET: APIRoute = async ({ params, request }) => {
       const end = Math.max(start, start + length - 1);
 
       headers.set('content-range', `bytes ${start}-${end}/${object.size}`);
-      headers.set('content-length', String(bodyBuffer.byteLength));
+      headers.set('content-length', String(length));
 
-      return new Response(bodyBuffer, {
+      return new Response(aStreamWeb(object.body), {
         status: 206,
         headers,
       });
     }
 
-    headers.set('content-length', String(bodyBuffer.byteLength));
-    return new Response(bodyBuffer, {
+    headers.set('content-length', String(object.size));
+    const response = new Response(aStreamWeb(object.body), {
       status: 200,
       headers,
     });
+
+    if (cachePerimetral && cacheKey) {
+      try {
+        await cachePerimetral.put(cacheKey, response.clone());
+      } catch {
+        // Mejor esfuerzo: no fallar la respuesta si Cache API rechaza la escritura
+      }
+    }
+
+    return response;
   } catch {
     return new Response('Error al recuperar el archivo multimedia desde R2', {
       status: 500,

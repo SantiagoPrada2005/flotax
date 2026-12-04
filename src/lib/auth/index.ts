@@ -107,6 +107,12 @@ export function createAuth(d1: D1Database, env?: AuthEnv, options?: CreateAuthOp
     baseURL,
     secret,
     trustedOrigins,
+    session: {
+      cookieCache: {
+        enabled: true,
+        maxAge: 300, // 5 minutos: valida sesión localmente por firma sin leer D1 en cada request
+      },
+    },
     emailAndPassword: {
       enabled: false, // Login sin contraseña obligatorio
     },

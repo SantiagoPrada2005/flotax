@@ -7,7 +7,6 @@ import AlquilerEnProcesoCard from "@/components/dashboard/AlquilerEnProcesoCard"
 import LocalCatalogShareCard from "@/components/flota/LocalCatalogShareCard";
 import {
   listarVehiculos,
-  obtenerLocalPorSlugOId,
   LOCAL_CANONICO_DEFECTO,
   asegurarConfiguracionBaseLocal,
   normalizarPoliticaOperativaLocal,
@@ -27,28 +26,20 @@ const usuario = Astro.locals.usuario;
 const db = env.DB ? getDb(env.DB) : undefined;
 
 const localActivoSesion = usuario?.localActivo;
-const localContexto =
-  (localActivoSesion
-    ? await obtenerLocalPorSlugOId(localActivoSesion.id, db)
-    : null) ??
-  (localActivoSesion
-    ? {
-        id: localActivoSesion.id,
-        nombre: localActivoSesion.nombre,
-        slug: localActivoSesion.slug,
-        ciudad: "Medellín",
-        direccion: null,
-        latitud: null,
-        longitud: null,
-        telefono: null,
-      }
-    : LOCAL_CANONICO_DEFECTO);
+const localContexto = localActivoSesion
+  ? {
+      id: localActivoSesion.id,
+      nombre: localActivoSesion.nombre,
+      slug: localActivoSesion.slug,
+      ciudad: localActivoSesion.ciudad ?? LOCAL_CANONICO_DEFECTO.ciudad,
+      direccion: localActivoSesion.direccion ?? null,
+      latitud: localActivoSesion.latitud ?? LOCAL_CANONICO_DEFECTO.latitud,
+      longitud: localActivoSesion.longitud ?? LOCAL_CANONICO_DEFECTO.longitud,
+      telefono: localActivoSesion.telefono ?? null,
+    }
+  : LOCAL_CANONICO_DEFECTO;
 
-if (db && localContexto.id) {
-  await asegurarConfiguracionBaseLocal(db, localContexto.id);
-}
-
-const [vehiculosDb, resumenCaja, alquileresEnProceso, politicaRows] = await Promise.all([
+const [vehiculosDb, resumenCaja, alquileresEnProceso, initialPoliticaRows] = await Promise.all([
   listarVehiculos(db, {
     localId: localContexto.id,
     hoyISO: timeContext.dateString,
@@ -72,6 +63,20 @@ const [vehiculosDb, resumenCaja, alquileresEnProceso, politicaRows] = await Prom
         .limit(1)
     : Promise.resolve([]),
 ]);
+
+let politicaRows = initialPoliticaRows;
+if (db && localContexto.id && politicaRows.length === 0) {
+  await asegurarConfiguracionBaseLocal(db, localContexto.id);
+  politicaRows = await db
+    .select({
+      abonoMinimoPct: politicasLocal.abonoMinimoPct,
+      horaApertura: politicasLocal.horaApertura,
+      horaCierre: politicasLocal.horaCierre,
+    })
+    .from(politicasLocal)
+    .where(eq(politicasLocal.localId, localContexto.id))
+    .limit(1);
+}
 
 const politicaOperativa = normalizarPoliticaOperativaLocal(politicaRows[0]);
 const metricasFlota = calcularMetricasFlotaAdmin(vehiculosDb);
@@ -107,7 +112,7 @@ const metricasFlota = calcularMetricasFlotaAdmin(vehiculosDb);
       <!-- 4. Catálogo Digital del Local (En computadores Fila 2, Col 2 al lado de Disponibles; en celulares orden 5 al final) -->
       <div class="order-5 md:col-start-2 md:row-start-2 h-full">
         <LocalCatalogShareCard
-          client:load
+          client:visible
           local={localContexto}
           politicaOperativa={politicaOperativa}
           unidadesCount={metricasFlota.totalUnits}

@@ -18,6 +18,6 @@ const vehiculos = await listarVehiculos(db);
   <div id="categorias" class="absolute -top-20 left-0 pointer-events-none"></div>
 
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <LandingFleetShowcaseIsland client:load initialVehiculos={vehiculos} />
+    <LandingFleetShowcaseIsland client:visible initialVehiculos={vehiculos} />
   </div>
 </section>

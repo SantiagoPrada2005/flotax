@@ -303,7 +303,7 @@ export default function LocalCatalogShowcase({
     return { vehiculosPrioritarios: prioritarios, vehiculosOtrosLocales: otros };
   }, [vehiculosFiltrados, esPerimetroCerrado, localFiltro, idsLocalesRelacionados]);
 
-  const renderVehicleCard = (v: VehiculoItem) => (
+  const renderVehicleCard = (v: VehiculoItem, index: number) => (
     <a
       key={v.id}
       href={`/vehiculos/${v.id}`}
@@ -317,7 +317,8 @@ export default function LocalCatalogShowcase({
           src={v.imagenUrl}
           alt={`${v.marca} ${v.modelo}`}
           className="h-full w-full object-cover object-center block"
-          loading="lazy"
+          loading={index < 2 ? 'eager' : 'lazy'}
+          fetchPriority={index < 2 ? 'high' : 'auto'}
           decoding="async"
         />
       </div>
@@ -671,7 +672,7 @@ export default function LocalCatalogShowcase({
         <section aria-label="Inventario Completo" className="space-y-6">
           {vehiculosPrioritarios.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-              {vehiculosPrioritarios.map(renderVehicleCard)}
+              {vehiculosPrioritarios.map((v, index) => renderVehicleCard(v, index))}
             </div>
           )}
 
@@ -688,7 +689,9 @@ export default function LocalCatalogShowcase({
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-                {vehiculosOtrosLocales.map(renderVehicleCard)}
+                {vehiculosOtrosLocales.map((v, index) =>
+                  renderVehicleCard(v, vehiculosPrioritarios.length + index)
+                )}
               </div>
             </div>
           )}

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { useContadorNotificaciones } from './useNotificaciones';
-import PanelNotificaciones from './PanelNotificaciones';
+
+const PanelNotificaciones = lazy(() => import('./PanelNotificaciones'));
 
 interface NotificacionesBellProps {
   /** Solo usuarios con sesión ven la campana. */
@@ -46,7 +46,7 @@ export default function NotificacionesBell({
     contador > 0 ? `Notificaciones, ${contador} sin leer` : 'Notificaciones, sin avisos pendientes';
 
   return (
-    <MotionConfig reducedMotion="user">
+    <>
       <button
         ref={boton}
         type="button"
@@ -72,33 +72,29 @@ export default function NotificacionesBell({
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
         {contador > 0 && (
-          <motion.span
-            key={contador}
-            initial={{ scale: 1.4 }}
-            animate={{ scale: 1 }}
+          <span
             aria-hidden="true"
-            className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#111827] px-1 text-[9px] font-bold leading-none tabular-nums text-[#EDEDED] ring-2 ring-[#EDEDED]"
+            className="animate-fade-up absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#111827] px-1 text-[9px] font-bold leading-none tabular-nums text-[#EDEDED] ring-2 ring-[#EDEDED] transition-transform duration-150"
           >
             {etiquetaContador(contador)}
-          </motion.span>
+          </span>
         )}
       </button>
 
       {montado &&
+        abierto &&
         createPortal(
-          <AnimatePresence>
-            {abierto && (
-              <PanelNotificaciones
-                contador={contador}
-                setContador={setContador}
-                refrescarContador={refrescar}
-                clavePublicaVapid={clavePublicaVapid}
-                onCerrar={() => setAbierto(false)}
-              />
-            )}
-          </AnimatePresence>,
+          <Suspense fallback={null}>
+            <PanelNotificaciones
+              contador={contador}
+              setContador={setContador}
+              refrescarContador={refrescar}
+              clavePublicaVapid={clavePublicaVapid}
+              onCerrar={() => setAbierto(false)}
+            />
+          </Suspense>,
           document.body
         )}
-    </MotionConfig>
+    </>
   );
 }
