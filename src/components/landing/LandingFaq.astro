@@ -1,48 +1,26 @@
 ---
-// src/components/landing/LandingFaq.astro
-const faqs = [
-  {
-    q: "¿Necesito tarjeta de crédito para alquilar?",
-    a: "Aceptamos tarjetas de crédito, débito y transferencias bancarias verificadas tanto para el pago del alquiler como para el depósito de garantía en la mayoría de nuestras categorías."
-  },
-  {
-    q: "¿Puedo modificar o cancelar mi reserva?",
-    a: "Sí, puedes modificar fechas, horarios o la unidad seleccionada desde tu panel de usuario hasta 24 horas antes del check-in sin ninguna penalización."
-  },
-  {
-    q: "¿Qué cobertura incluye la tarifa mostrada?",
-    a: "Todas las tarifas integran seguro con cobertura de responsabilidad civil, asistencia vial continua 24/7 y protección pericial digital certificada."
-  },
-  {
-    q: "¿Puedo devolver el vehículo en otra sede o ciudad?",
-    a: "Ofrecemos modalidad one-way interurbana entre nuestros patios autorizados con entrega coordinada desde la reserva."
-  },
-  {
-    q: "¿Cómo funciona la inspección pericial digital con fotos?",
-    a: "Al recibir la unidad, realizas una inspección fotográfica guiada de 360° desde tu smartphone. Las imágenes se almacenan de forma inmutable y certificada en Cloudflare R2 para tu total tranquilidad."
-  }
-];
+import { FAQS_LANDING } from '@/lib/seo';
 ---
 <section
   id="faq"
   data-pencil-name="FAQSection"
-  class="w-full py-12 sm:py-16 md:py-20 relative z-10 reveal-on-scroll"
+  class="w-full py-12 sm:py-16 md:py-20 relative z-10 reveal-on-scroll bg-[#F5F5F5] dark:bg-[#111827] transition-colors"
 >
   <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6 md:gap-10">
     <div class="flex flex-col gap-2">
       <span
         data-pencil-name="FaqKicker"
-        class="inline-flex items-center gap-1.5 text-xs font-mono font-bold tracking-wider uppercase text-[#2E4E8F] bg-[#EEF2F6] px-3 py-1 rounded-full w-fit"
+        class="inline-flex items-center gap-1.5 text-xs font-mono font-bold tracking-wider uppercase text-[#4B5563] dark:text-[#9CA3AF] bg-[#EDEDED] dark:bg-[#1F2937] px-3 py-1 rounded-full w-fit"
       >
         DUDAS FRECUENTES
       </span>
       <h2
         data-pencil-name="FaqTitle"
-        class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#0C1120] font-[Manrope,system-ui,sans-serif] tracking-tight"
+        class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#111827] dark:text-[#EDEDED] font-[Manrope,system-ui,sans-serif] tracking-tight"
       >
         Preguntas frecuentes
       </h2>
-      <p class="text-sm sm:text-base text-[#4B5563]">
+      <p class="text-sm sm:text-base text-[#4B5563] dark:text-[#9CA3AF]">
         Resolvemos tus dudas principales para que reserves y conduzcas con absoluta seguridad y transparencia.
       </p>
     </div>
@@ -51,30 +29,43 @@ const faqs = [
       data-pencil-name="FaqList"
       class="w-full flex flex-col gap-3 sm:gap-4"
     >
-      {faqs.map((faq) => (
+      {FAQS_LANDING.map((faq) => (
         <details
-          data-pencil-name={`FAQ ${faq.q}`}
-          class="group w-full bg-white rounded-2xl sm:rounded-[22px] overflow-hidden"
+          data-pencil-name={`FAQ ${faq.question}`}
+          class="group w-full bg-white dark:bg-[#1F2937] dark:border dark:border-white/10 rounded-2xl sm:rounded-[22px] overflow-hidden"
         >
           <summary
             data-pencil-name="AccHead"
-            class="w-full min-h-[64px] flex items-center justify-between px-5 sm:px-6 py-4 cursor-pointer list-none select-none hover:bg-[#F5F5F5] fx-press focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111827]"
+            class="w-full min-h-[64px] flex items-center justify-between px-5 sm:px-6 py-4 cursor-pointer list-none select-none hover:bg-[#EDEDED]/60 dark:hover:bg-white/5 fx-press focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111827] dark:focus-visible:ring-white"
           >
             <span
               data-pencil-name="AccLabel"
-              class="text-sm sm:text-base font-bold text-[#0C1120] font-[Manrope,system-ui,sans-serif] pr-4"
+              class="text-sm sm:text-base font-bold text-[#111827] dark:text-[#EDEDED] font-[Manrope,system-ui,sans-serif] pr-4"
             >
-              {faq.q}
+              {faq.question}
             </span>
-            <span class="w-8 h-8 rounded-full bg-[#F4F6FA] group-open:bg-[#0C1120] group-open:text-white flex items-center justify-center shrink-0 text-[#4B5563] text-sm transition-transform duration-300 group-open:rotate-180">
+            <span
+              aria-hidden="true"
+              class="w-8 h-8 rounded-full bg-[#EDEDED] dark:bg-[#111827] group-open:bg-[#111827] dark:group-open:bg-white group-open:text-white dark:group-open:text-[#111827] flex items-center justify-center shrink-0 text-[#4B5563] dark:text-[#9CA3AF] text-sm transition-transform duration-200 group-open:rotate-180"
+            >
               ↓
             </span>
           </summary>
-          <div class="px-5 sm:px-6 pb-5 pt-2 text-xs sm:text-sm text-[#4B5563] font-[Inter,system-ui,sans-serif] border-t border-[#F4F6FA] leading-relaxed">
-            {faq.a}
+          <div class="px-5 sm:px-6 pb-5 pt-2 text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB] font-[Inter,system-ui,sans-serif] border-t border-[#EDEDED] dark:border-white/10 leading-relaxed">
+            {faq.answer}
           </div>
         </details>
       ))}
+    </div>
+
+    <div class="flex justify-start">
+      <a
+        href="/preguntas-frecuentes"
+        class="fx-press inline-flex min-h-[44px] items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#EDEDED] hover:text-[#4B5563] dark:hover:text-white"
+      >
+        <span>Ver todas las preguntas frecuentes</span>
+        <span aria-hidden="true">→</span>
+      </a>
     </div>
   </div>
 </section>

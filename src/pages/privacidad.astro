@@ -1,0 +1,33 @@
+---
+import LayoutApp from '@/layouts/LayoutApp.astro';
+import EditorialInfoPage from '@/components/seo/EditorialInfoPage.astro';
+import {
+  buildBreadcrumbSchema,
+  resolveSiteUrl,
+  SECCIONES_PRIVACIDAD,
+} from '@/lib/seo';
+
+const siteUrl = resolveSiteUrl(Astro.site);
+const breadcrumbs = [
+  { name: 'Inicio', path: '/' },
+  { name: 'Aviso de Privacidad', path: '/privacidad' },
+];
+---
+
+<LayoutApp
+  title="Aviso de Privacidad y Ley 1581 | FlotaX"
+  description="Conoce cómo FlotaX protege tus datos personales y evidencia fotográfica pericial conforme a la Ley 1581 de 2012 en Colombia."
+  canonicalUrl={`${siteUrl}/privacidad`}
+  ogImage="/images/landing/og-flotax.jpg"
+  structuredData={buildBreadcrumbSchema(breadcrumbs, siteUrl)}
+  activeTab="home"
+  navVariant="client"
+>
+  <EditorialInfoPage
+    eyebrow="PROTECCIÓN DE DATOS"
+    title="Aviso de privacidad y tratamiento de datos personales"
+    intro="Transparencia sobre la recolección, uso, almacenamiento en la nube y derechos de los titulares bajo la legislación colombiana."
+    breadcrumbs={breadcrumbs}
+    sections={SECCIONES_PRIVACIDAD}
+  />
+</LayoutApp>

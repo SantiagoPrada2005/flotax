@@ -17,6 +17,7 @@ import {
 } from '@/lib/flota/locales-captacion';
 import { getLogger } from '@/lib/logger';
 import { aplicarPoliticaCacheHtml } from '@/lib/pwa/cache-policy';
+import { esEntornoIndexable, esRutaPrivadaNoIndex } from '@/lib/seo/config';
 import { env } from 'cloudflare:workers';
 import { esRutaDetalleConTokenPublico } from '@/lib/auth';
 
@@ -65,9 +66,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.localCaptacion = null;
   context.locals.modoPortal = 'CLIENTE';
 
+  const aplicarCabecerasRobots = (response: Response): void => {
+    if (
+      !esEntornoIndexable(context.url, env.APP_ENV) ||
+      esRutaPrivadaNoIndex(context.url.pathname)
+    ) {
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    }
+  };
+
   const redirigir = (destino: string): Response => {
     const response = context.redirect(destino);
     response.headers.set('Cache-Control', 'no-store');
+    aplicarCabecerasRobots(response);
     return response;
   };
 
@@ -78,6 +89,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       context.url.pathname,
       import.meta.env.PROD ? 'produccion' : 'desarrollo'
     );
+    aplicarCabecerasRobots(response);
     return response;
   };
 

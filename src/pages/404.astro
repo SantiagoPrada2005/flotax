@@ -4,10 +4,13 @@ import FlotaxErrorStateIsland from '../components/navigation/FlotaxErrorStateIsl
 
 const requestedPath = Astro.url.pathname;
 const enableSimulator = Astro.url.searchParams.get('simulador') === '1';
+Astro.response.status = 404;
 ---
 
 <LayoutApp
   title="404 — Ruta o unidad fuera de perímetro · FlotaX"
+  description="La página o unidad solicitada no está disponible. Explora el catálogo de vehículos en alquiler de FlotaX."
+  noindex={true}
   hideNav={true}
 >
   <FlotaxErrorStateIsland

@@ -1,0 +1,63 @@
+---
+import LayoutApp from '@/layouts/LayoutApp.astro';
+import Breadcrumbs from '@/components/seo/Breadcrumbs.astro';
+import {
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  FAQS_GENERALES,
+  resolveSiteUrl,
+} from '@/lib/seo';
+
+const siteUrl = resolveSiteUrl(Astro.site);
+const breadcrumbs = [
+  { name: 'Inicio', path: '/' },
+  { name: 'Preguntas Frecuentes', path: '/preguntas-frecuentes' },
+];
+const schemas = [
+  buildFaqSchema(FAQS_GENERALES),
+  buildBreadcrumbSchema(breadcrumbs, siteUrl),
+];
+---
+
+<LayoutApp
+  title="Preguntas Frecuentes de Alquiler de Vehículos | FlotaX"
+  description="Resuelve dudas sobre reservas, pagos con débito o PSE, depósito de garantía, requisitos para extranjeros y peritaje fotográfico en FlotaX."
+  canonicalUrl={`${siteUrl}/preguntas-frecuentes`}
+  ogImage="/images/landing/og-flotax.jpg"
+  structuredData={schemas}
+  activeTab="home"
+  navVariant="client"
+>
+  <div class="mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-28 space-y-6">
+    <Breadcrumbs items={breadcrumbs} />
+    <header class="space-y-2">
+      <h1 class="font-display text-2xl sm:text-4xl font-black tracking-tight text-[#111827] dark:text-[#EDEDED]">
+        Preguntas frecuentes sobre FlotaX
+      </h1>
+      <p class="text-sm sm:text-base text-[#4B5563] dark:text-[#9CA3AF]">
+        Respuestas claras sobre documentación, tarifas diarias, depósitos de garantía y entregas en patio o a domicilio.
+      </p>
+    </header>
+    <div class="space-y-3">
+      {FAQS_GENERALES.map((faq) => (
+        <details class="group rounded-2xl bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 overflow-hidden">
+          <summary class="flex min-h-[52px] cursor-pointer list-none items-center justify-between px-5 py-4 text-sm sm:text-base font-bold text-[#111827] dark:text-[#EDEDED]">
+            <span class="pr-3">{faq.question}</span>
+            <span aria-hidden="true" class="transition-transform duration-200 group-open:rotate-180">↓</span>
+          </summary>
+          <p class="px-5 pb-5 text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">
+            {faq.answer}
+          </p>
+        </details>
+      ))}
+    </div>
+    <div class="flex flex-wrap gap-3 pt-2">
+      <a href="/catalogo" class="fx-press inline-flex min-h-[44px] items-center rounded-full bg-[#111827] dark:bg-white px-6 text-xs sm:text-sm font-bold text-white dark:text-[#111827]">
+        Ir al catálogo →
+      </a>
+      <a href="/requisitos" class="fx-press inline-flex min-h-[44px] items-center rounded-full border border-[#9CA3AF]/50 px-5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#EDEDED]">
+        Ver requisitos
+      </a>
+    </div>
+  </div>
+</LayoutApp>

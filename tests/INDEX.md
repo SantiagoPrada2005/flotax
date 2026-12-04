@@ -34,6 +34,7 @@
 | [`requests_smart_poller.test.ts`](./requests_smart_poller.test.ts) | Test Suite | - | - |
 | [`reservas_origen_y_acceso.test.ts`](./reservas_origen_y_acceso.test.ts) | Test Suite | - | - |
 | [`retencion-y-video.test.ts`](./retencion-y-video.test.ts) | Test Suite | - | - |
+| [`seo_arquitectura.test.ts`](./seo_arquitectura.test.ts) | Test Suite | - | - |
 | [`ubicacion_entrega_domicilio.test.ts`](./ubicacion_entrega_domicilio.test.ts) | Test Suite | Validación geodésica Haversine, cobertura y recargo de domicilio, protección de tokens Mapbox, tope diario KV y persistencia condicional en reservas | `node:test`, `src/lib/ubicacion`, `src/lib/flota/ciclo-alquiler.ts` |
 
 ## Invariants & Directory Rules

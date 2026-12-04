@@ -255,6 +255,29 @@ export default function VehicleStudioShowcase({
         </div>
 
         <div className="p-4 sm:p-6 space-y-5">
+          {/* Encabezado Semántico Único (H1) + Descripción Visible */}
+          <header className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EDEDED] dark:bg-[#111827] px-3 py-1 text-[11px] font-bold text-[#111827] dark:text-[#EDEDED]">
+                {vehiculo.categoriaEtiqueta} · {vehiculo.anio}
+              </span>
+              <a
+                href={`/c/${local.slug}`}
+                className="text-xs font-semibold text-[#4B5563] dark:text-[#D1D5DB] hover:text-[#111827] dark:hover:text-white underline underline-offset-4"
+              >
+                {local.nombre}{local.ciudad ? ` · ${local.ciudad}` : ''}
+              </a>
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-[#111827] dark:text-[#EDEDED] leading-tight">
+              {vehiculo.marca} {vehiculo.modelo} {vehiculo.anio}
+            </h1>
+            {vehiculo.descripcion && (
+              <p className="text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">
+                {vehiculo.descripcion}
+              </p>
+            )}
+          </header>
+
           {/* Recuadros de Perspectivas y Fotografías Adicionales */}
           <div
             className={`grid grid-cols-3 gap-2 ${
@@ -334,28 +357,28 @@ export default function VehicleStudioShowcase({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 rounded-2xl overflow-hidden bg-[#EDEDED]/60 dark:bg-[#111827] border border-[#9CA3AF]/25 dark:border-white/10 text-xs">
+            <dl className="grid grid-cols-2 rounded-2xl overflow-hidden bg-[#EDEDED]/60 dark:bg-[#111827] border border-[#9CA3AF]/25 dark:border-white/10 text-xs">
               <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2 border-r border-b border-[#9CA3AF]/25 dark:border-white/10">
-                <span className="text-[#4B5563] dark:text-[#D1D5DB]">Transmisión</span>
-                <span className="font-bold text-[#111827] dark:text-[#EDEDED] truncate">{vehiculo.transmision}</span>
+                <dt className="text-[#4B5563] dark:text-[#D1D5DB]">Transmisión</dt>
+                <dd className="font-bold text-[#111827] dark:text-[#EDEDED] truncate">{vehiculo.transmision}</dd>
               </div>
               <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2 border-b border-[#9CA3AF]/25 dark:border-white/10">
-                <span className="text-[#4B5563] dark:text-[#D1D5DB]">Propulsión</span>
-                <span className="font-bold text-[#111827] dark:text-[#EDEDED] truncate">{vehiculo.combustible}</span>
+                <dt className="text-[#4B5563] dark:text-[#D1D5DB]">Propulsión</dt>
+                <dd className="font-bold text-[#111827] dark:text-[#EDEDED] truncate">{vehiculo.combustible}</dd>
               </div>
               <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2 border-r border-[#9CA3AF]/25 dark:border-white/10">
-                <span className="text-[#4B5563] dark:text-[#D1D5DB]">Capacidad</span>
-                <span className="font-mono tabular-nums font-bold text-[#111827] dark:text-[#EDEDED] truncate">
+                <dt className="text-[#4B5563] dark:text-[#D1D5DB]">Capacidad</dt>
+                <dd className="font-mono tabular-nums font-bold text-[#111827] dark:text-[#EDEDED] truncate">
                   {vehiculo.capacidadPasajeros} pasajeros
-                </span>
+                </dd>
               </div>
               <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2">
-                <span className="text-[#4B5563] dark:text-[#D1D5DB]">Kilometraje</span>
-                <span className="font-mono tabular-nums font-bold text-[#111827] dark:text-[#EDEDED] truncate">
+                <dt className="text-[#4B5563] dark:text-[#D1D5DB]">Kilometraje</dt>
+                <dd className="font-mono tabular-nums font-bold text-[#111827] dark:text-[#EDEDED] truncate">
                   {vehiculo.kilometraje.toLocaleString('es-CO')} km
-                </span>
+                </dd>
               </div>
-            </div>
+            </dl>
           </div>
 
           {/* Requisitos y Tarifa Diaria */}
@@ -460,6 +483,34 @@ export default function VehicleStudioShowcase({
             →
           </button>
         </div>
+      )}
+
+      {/* Enlaces rastreables a otras unidades del mismo patio */}
+      {listaUnidades.length > 1 && (
+        <nav aria-label={`Más vehículos en ${local.nombre}`} className="rounded-[24px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/25 dark:border-white/10 p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#4B5563] dark:text-[#9CA3AF]">
+              Más unidades en {local.nombre}
+            </h2>
+            <a href={`/c/${local.slug}`} className="text-xs font-semibold text-[#111827] dark:text-[#EDEDED] underline underline-offset-4">
+              Ver patio
+            </a>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {listaUnidades
+              .filter((u) => u.id !== vehiculo.id)
+              .slice(0, 6)
+              .map((u) => (
+                <a
+                  key={u.id}
+                  href={`/vehiculos/${u.id}`}
+                  className="inline-flex min-h-[36px] items-center rounded-full border border-[#9CA3AF]/35 dark:border-white/15 bg-[#EDEDED]/55 dark:bg-[#111827] px-3 text-xs font-semibold text-[#111827] dark:text-[#EDEDED] hover:border-[#111827] dark:hover:border-white transition-colors"
+                >
+                  {u.marca} {u.modelo} ({u.anio})
+                </a>
+              ))}
+          </div>
+        </nav>
       )}
 
       {/* Lightbox de galería pública */}

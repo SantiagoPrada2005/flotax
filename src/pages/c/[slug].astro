@@ -1,70 +1,144 @@
 ---
 import LayoutApp from '@/layouts/LayoutApp.astro';
 import LocalCatalogShowcase from '@/components/flota/LocalCatalogShowcase';
+import Breadcrumbs from '@/components/seo/Breadcrumbs.astro';
 import {
   listarVehiculos,
   COOKIE_LOCAL_CAPTACION,
   obtenerLocalPorSlugOId,
   registrarCaptacionClienteEnLocal,
+  normalizarPoliticaOperativaLocal,
 } from '@/lib/flota';
 import { resolveClientTimeContext } from '@/lib/time/client-time';
+import {
+  buildAutoRentalSchema,
+  buildBreadcrumbSchema,
+  buildCollectionItemListSchema,
+  formatearTituloSeo,
+  normalizarSlugCiudad,
+  obtenerResumenCalificacionesLocalD1,
+  resolveSiteUrl,
+} from '@/lib/seo';
+import { politicasLocal } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 import { env } from 'cloudflare:workers';
 import { getDb } from '@/lib/db';
 
 const { slug } = Astro.params;
 const db = env.DB ? getDb(env.DB) : undefined;
-
 const local = slug ? await obtenerLocalPorSlugOId(slug, db) : null;
+const siteUrl = resolveSiteUrl(Astro.site);
 
 if (!local) {
-  return Astro.redirect('/catalogo');
+  Astro.response.status = 404;
 }
 
-// 1. Fijar cookie de captación perimetral (Perímetro Cerrado Anti-Fuga por 30 días)
-Astro.cookies.set(COOKIE_LOCAL_CAPTACION, local.slug, {
-  path: '/',
-  httpOnly: true,
-  secure: true,
-  sameSite: 'lax',
-  maxAge: 60 * 60 * 24 * 30,
-});
+let politicaRow = null;
+let calificacionLocal = null;
+let vehiculos: Awaited<ReturnType<typeof listarVehiculos>> = [];
 
-// 2. Hidratar locals en la petición en curso para TopBar y buscador Spotlight
-Astro.locals.localCaptacion = local;
+if (local) {
+  Astro.cookies.set(COOKIE_LOCAL_CAPTACION, local.slug, {
+    path: '/',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    maxAge: 60 * 60 * 24 * 30,
+  });
+  Astro.locals.localCaptacion = local;
 
-// 3. Si el visitante ya tiene sesión iniciada, vincular su cuenta a este local en D1
-if (db && Astro.locals.usuario) {
-  await registrarCaptacionClienteEnLocal(db, Astro.locals.usuario.id, local.id);
+  if (db && Astro.locals.usuario) {
+    await registrarCaptacionClienteEnLocal(db, Astro.locals.usuario.id, local.id);
+  }
+
+  const desde = Astro.url.searchParams.get('desde') || undefined;
+  const hasta = Astro.url.searchParams.get('hasta') || undefined;
+  const { dateString: hoyISO } = resolveClientTimeContext(Astro.request);
+
+  const [listaVehiculos, politicas, calificacion] = await Promise.all([
+    listarVehiculos(db, { localId: local.id, desde, hasta, hoyISO }),
+    db ? db.select().from(politicasLocal).where(eq(politicasLocal.localId, local.id)).limit(1).catch(() => []) : Promise.resolve([]),
+    obtenerResumenCalificacionesLocalD1(db, local.id),
+  ]);
+  vehiculos = listaVehiculos;
+  politicaRow = politicas[0] ?? null;
+  calificacionLocal = calificacion;
 }
 
-const url = Astro.url;
-const desde = url.searchParams.get('desde') || undefined;
-const hasta = url.searchParams.get('hasta') || undefined;
-const { dateString: hoyISO } = resolveClientTimeContext(Astro.request);
-
-// 4. Cargar únicamente el inventario perteneciente a este local resolviendo ocupación
-const vehiculos = await listarVehiculos(db, {
-  localId: local.id,
-  desde,
-  hasta,
-  hoyISO,
-});
+const politicaOperativa = normalizarPoliticaOperativaLocal(politicaRow);
+const ciudadNombre = local?.ciudad ?? 'Colombia';
+const ciudadSlug = normalizarSlugCiudad(ciudadNombre);
+const seoTitle = local
+  ? formatearTituloSeo(`${local.nombre} en ${ciudadNombre} | FlotaX`)
+  : 'Sede no encontrada | FlotaX';
+const seoDescription = local
+  ? `Alquila vehículos directamente en ${local.nombre} (${ciudadNombre}). ${vehiculos.length} unidades verificadas con horario ${politicaOperativa.horaApertura} a ${politicaOperativa.horaCierre}.`
+  : 'La sede solicitada no está disponible. Explora todas las sedes y patios activos de FlotaX.';
+const schemas = local
+  ? [
+      buildAutoRentalSchema(siteUrl, { local, politica: politicaRow, calificacion: calificacionLocal }),
+      buildCollectionItemListSchema({
+        url: `${siteUrl}/c/${local.slug}`,
+        name: `Flota de ${local.nombre}`,
+        description: seoDescription,
+        siteUrl,
+        items: vehiculos.slice(0, 24).map((v) => ({
+          name: `${v.marca} ${v.modelo} (${v.anio})`,
+          url: `/vehiculos/${v.id}`,
+          image: v.imagenUrl,
+        })),
+      }),
+      buildBreadcrumbSchema(
+        [
+          { name: 'Inicio', path: '/' },
+          { name: 'Sedes', path: '/sedes' },
+          { name: local.nombre, path: `/c/${local.slug}` },
+        ],
+        siteUrl
+      ),
+    ]
+  : undefined;
 ---
 
 <LayoutApp
-  title={`${local.nombre} — Catálogo Oficial y Alquiler de Flota | FlotaX`}
-  description={`Alquila vehículos directamente en ${local.nombre}${local.ciudad ? ` (${local.ciudad})` : ''}. Flota verificada con entrega pericial en patio y reserva al instante.`}
-  canonicalUrl={`https://flotax.innovaweb.pro/c/${local.slug}`}
-  ogImage="/images/landing/hero-vehicle.webp"
+  title={seoTitle}
+  description={seoDescription}
+  canonicalUrl={local ? `${siteUrl}/c/${local.slug}` : undefined}
+  ogImage="/images/landing/og-flotax.jpg"
+  noindex={!local}
+  structuredData={schemas}
   activeTab="home"
   navVariant="client"
 >
-  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-3 sm:py-5 pb-28">
-    <LocalCatalogShowcase
-      client:load
-      local={local}
-      initialVehiculos={vehiculos}
-      esPerimetroCerrado={true}
-    />
+  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-3 sm:py-5 pb-28 space-y-5">
+    {local ? (
+      <>
+        <Breadcrumbs items={[{ name: 'Inicio', path: '/' }, { name: 'Sedes', path: '/sedes' }, { name: local.nombre, path: `/c/${local.slug}` }]} />
+        <LocalCatalogShowcase client:load local={local} initialVehiculos={vehiculos} esPerimetroCerrado={true} />
+        <section class="mx-auto w-full max-w-6xl rounded-[26px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-5 flex flex-wrap items-center justify-between gap-4 text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB]">
+          <div class="space-y-1">
+            <p class="font-bold text-[#111827] dark:text-[#EDEDED]">{local.nombre} · {ciudadNombre}</p>
+            <p>{local.direccion ?? 'Atención presencial en patio'} · Horario: {politicaOperativa.horaApertura} – {politicaOperativa.horaCierre}</p>
+          </div>
+          <div class="flex flex-wrap gap-3 font-semibold text-xs">
+            <a href={`/alquiler/${ciudadSlug}`} class="inline-flex min-h-[36px] items-center text-[#111827] dark:text-[#EDEDED] underline underline-offset-4">
+              Más vehículos en {ciudadNombre}
+            </a>
+            <a href="/sedes" class="inline-flex min-h-[36px] items-center text-[#111827] dark:text-[#EDEDED] underline underline-offset-4">
+              Ver todas las sedes
+            </a>
+          </div>
+        </section>
+      </>
+    ) : (
+      <section class="mx-auto max-w-xl rounded-[28px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-8 text-center space-y-4">
+        <h1 class="font-display text-2xl font-black text-[#111827] dark:text-[#EDEDED]">Sede no encontrada</h1>
+        <p class="text-sm text-[#4B5563] dark:text-[#9CA3AF]">Este enlace de patio no existe o ya no se encuentra activo.</p>
+        <div class="flex justify-center gap-3 pt-2">
+          <a href="/sedes" class="inline-flex min-h-[44px] items-center rounded-full bg-[#111827] dark:bg-white px-5 text-xs font-bold text-white dark:text-[#111827]">Explorar sedes</a>
+          <a href="/catalogo" class="inline-flex min-h-[44px] items-center rounded-full border border-[#9CA3AF]/50 px-5 text-xs font-bold text-[#111827] dark:text-[#EDEDED]">Ir al catálogo</a>
+        </div>
+      </section>
+    )}
   </div>
 </LayoutApp>

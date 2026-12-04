@@ -1,0 +1,77 @@
+---
+import Breadcrumbs from './Breadcrumbs.astro';
+import type { BreadcrumbItem, SeccionInformativaSeo } from '@/lib/seo';
+
+interface Props {
+  eyebrow: string;
+  title: string;
+  intro: string;
+  breadcrumbs: readonly BreadcrumbItem[];
+  sections: readonly SeccionInformativaSeo[];
+  ctaLabel?: string | undefined;
+  ctaHref?: string | undefined;
+}
+
+const {
+  eyebrow,
+  title,
+  intro,
+  breadcrumbs,
+  sections,
+  ctaLabel = 'Explorar vehículos disponibles',
+  ctaHref = '/catalogo',
+} = Astro.props;
+---
+
+<div class="mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-28 space-y-6">
+  <Breadcrumbs items={breadcrumbs} />
+
+  <header class="rounded-[28px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-6 sm:p-8 space-y-3">
+    <span class="inline-flex rounded-full bg-[#EDEDED] dark:bg-[#111827] px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-wider text-[#4B5563] dark:text-[#9CA3AF]">
+      {eyebrow}
+    </span>
+    <h1 class="font-display text-2xl sm:text-4xl font-black tracking-tight text-[#111827] dark:text-[#EDEDED] leading-tight">
+      {title}
+    </h1>
+    <p class="text-sm sm:text-base text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">
+      {intro}
+    </p>
+  </header>
+
+  <div class="space-y-4">
+    {sections.map((sec) => (
+      <article class="rounded-[24px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-5 sm:p-6 space-y-3">
+        <h2 class="font-display text-lg sm:text-xl font-bold text-[#111827] dark:text-[#EDEDED]">
+          {sec.titulo}
+        </h2>
+        {sec.parrafos.map((p) => (
+          <p class="text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">
+            {p}
+          </p>
+        ))}
+        {sec.lista && sec.lista.length > 0 && (
+          <ul class="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB]">
+            {sec.lista.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        )}
+      </article>
+    ))}
+  </div>
+
+  <div class="flex flex-wrap items-center gap-3 pt-2">
+    <a
+      href={ctaHref}
+      class="fx-press inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#111827] dark:bg-white px-6 text-xs sm:text-sm font-bold text-white dark:text-[#111827] hover:bg-[#1F2937] dark:hover:bg-[#EDEDED]"
+    >
+      {ctaLabel} →
+    </a>
+    <a
+      href="/sedes"
+      class="fx-press inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#9CA3AF]/50 px-5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#EDEDED]"
+    >
+      Ver sedes activas
+    </a>
+  </div>
+</div>

@@ -1,6 +1,7 @@
 ---
 import LayoutApp from '@/layouts/LayoutApp.astro';
-import LocalCatalogShowcase from '@/components/flota/LocalCatalogShowcase';
+import LocalCatalogShowcase, { type FiltroCategoriaCircular } from '@/components/flota/LocalCatalogShowcase';
+import Breadcrumbs from '@/components/seo/Breadcrumbs.astro';
 import {
   listarVehiculos,
   obtenerLocalCatalogoPorDefecto,
@@ -8,40 +9,39 @@ import {
   listarLocalesPublicosActivos,
 } from '@/lib/flota';
 import { resolveClientTimeContext } from '@/lib/time/client-time';
+import {
+  buildBreadcrumbSchema,
+  buildCollectionItemListSchema,
+  CATEGORIAS_SEO,
+  resolveSiteUrl,
+} from '@/lib/seo';
 import { env } from 'cloudflare:workers';
 import { getDb } from '@/lib/db';
 
 const db = env.DB ? getDb(env.DB) : undefined;
 const localCautivo = Astro.locals.localCaptacion;
 const usuario = Astro.locals.usuario;
-
 const url = Astro.url;
 const desde = url.searchParams.get('desde') || undefined;
 const hasta = url.searchParams.get('hasta') || undefined;
+const queryBuscada = url.searchParams.get('q')?.trim() ?? '';
+const catRaw = (url.searchParams.get('categoria') || url.searchParams.get('cat') || '').trim().toUpperCase();
+const catMap: Record<string, FiltroCategoriaCircular> = {
+  TODOS: 'TODOS', SUV: 'SUV', SEDAN: 'SEDAN', CARROS: 'SEDAN',
+  MOTO: 'MOTO', MOTOS: 'MOTO', PATINETA: 'PATINETA', UTILITARIO: 'UTILITARIO', ELECTRICO: 'ELECTRICO',
+};
+const initialCategoria: FiltroCategoriaCircular = catMap[catRaw] ?? 'TODOS';
 const { dateString: hoyISO } = resolveClientTimeContext(Astro.request);
 
-const [vehiculosSinOrden, localesRelacionados, localesActivos, localDefecto] =
-  await Promise.all([
-    listarVehiculos(db, {
-      desde,
-      hasta,
-      hoyISO,
-    }),
-    listarLocalesRelacionadosUsuario(
-      db,
-      usuario?.id,
-      localCautivo,
-      usuario?.localOrigenId
-    ),
-    listarLocalesPublicosActivos(db),
-    obtenerLocalCatalogoPorDefecto(db),
-  ]);
+const [vehiculosSinOrden, localesRelacionados, localesActivos, localDefecto] = await Promise.all([
+  listarVehiculos(db, { desde, hasta, hoyISO }),
+  listarLocalesRelacionadosUsuario(db, usuario?.id, localCautivo, usuario?.localOrigenId),
+  listarLocalesPublicosActivos(db),
+  obtenerLocalCatalogoPorDefecto(db),
+]);
 
 const prioridadLocal = new Map<string, number>();
-localesRelacionados.forEach((loc, idx) => {
-  prioridadLocal.set(loc.id, idx);
-});
-
+localesRelacionados.forEach((loc, idx) => prioridadLocal.set(loc.id, idx));
 const vehiculos = [...vehiculosSinOrden].sort((a, b) => {
   const prioA = a.localId ? (prioridadLocal.get(a.localId) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
   const prioB = b.localId ? (prioridadLocal.get(b.localId) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
@@ -49,21 +49,38 @@ const vehiculos = [...vehiculosSinOrden].sort((a, b) => {
 });
 
 const local = localesRelacionados[0] ?? localCautivo ?? localDefecto;
-const tituloCatalogo =
-  localesRelacionados.length > 0
-    ? `Catálogo de Vehículos — ${local.nombre} y Red FlotaX`
-    : 'Catálogo Completo de Vehículos en Alquiler | FlotaX';
+const siteUrl = resolveSiteUrl(Astro.site);
+const tituloCatalogo = localesRelacionados.length > 0
+  ? `Catálogo de Vehículos — ${local.nombre} | FlotaX`
+  : 'Catálogo de Vehículos en Alquiler | FlotaX';
+const schemas = [
+  buildCollectionItemListSchema({
+    url: `${siteUrl}/catalogo`,
+    name: 'Catálogo de Vehículos en Alquiler — FlotaX',
+    description: 'Autos sedán, camionetas SUV, motos, patinetas eléctricas y utilitarios verificados disponibles para reserva inmediata.',
+    siteUrl,
+    items: vehiculos.slice(0, 24).map((v) => ({
+      name: `${v.marca} ${v.modelo} (${v.anio})`,
+      url: `/vehiculos/${v.id}`,
+      image: v.imagenUrl,
+    })),
+  }),
+  buildBreadcrumbSchema([{ name: 'Inicio', path: '/' }, { name: 'Catálogo', path: '/catalogo' }], siteUrl),
+];
 ---
 
 <LayoutApp
   title={tituloCatalogo}
-  description="Explora toda la oferta de vehículos disponibles en FlotaX. Priorizamos tus locales de renta habituales sin limitar tus opciones en toda la red."
-  canonicalUrl="https://flotax.innovaweb.pro/catalogo"
-  ogImage="/images/landing/hero-vehicle.webp"
+  description="Explora carros, SUVs, motos y patinetas eléctricas disponibles para alquilar hoy en FlotaX. Compara tarifas diarias y reserva en minutos."
+  canonicalUrl={`${siteUrl}/catalogo`}
+  ogImage="/images/landing/og-flotax.jpg"
+  noindex={queryBuscada.length > 0 ? true : undefined}
+  structuredData={schemas}
   activeTab="home"
   navVariant="client"
 >
-  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-3 sm:py-5 pb-28">
+  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-3 sm:py-5 pb-28 space-y-6">
+    <Breadcrumbs items={[{ name: 'Inicio', path: '/' }, { name: 'Catálogo', path: '/catalogo' }]} />
     <LocalCatalogShowcase
       client:load
       local={local}
@@ -71,6 +88,20 @@ const tituloCatalogo =
       esPerimetroCerrado={false}
       localesRelacionados={localesRelacionados}
       localesDisponibles={localesActivos}
+      initialCategoria={initialCategoria}
+      initialQuery={queryBuscada}
     />
+    <section class="mx-auto w-full max-w-6xl rounded-[26px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap gap-2">
+        {CATEGORIAS_SEO.map((cat) => (
+          <a href={`/alquiler/${cat.slug}`} class="inline-flex min-h-[36px] items-center rounded-full bg-[#EDEDED]/70 dark:bg-[#111827] px-3.5 text-xs font-semibold text-[#111827] dark:text-[#EDEDED] hover:bg-[#EDEDED] dark:hover:bg-white/10 transition-colors">
+            {cat.tituloPlural}
+          </a>
+        ))}
+      </div>
+      <a href="/sedes" class="inline-flex min-h-[36px] items-center text-xs font-bold text-[#111827] dark:text-[#EDEDED] underline underline-offset-4">
+        Ver sedes y patios →
+      </a>
+    </section>
   </div>
 </LayoutApp>

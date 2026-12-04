@@ -7,6 +7,9 @@
 
 | File | Role / Pattern | Public Exports / API | Key Dependencies |
 | :--- | :--- | :--- | :--- |
+| [`Breadcrumbs.astro`](./Breadcrumbs.astro) | Astro UI Component | Astro Template | - |
+| [`EditorialInfoPage.astro`](./EditorialInfoPage.astro) | Astro UI Component | Astro Template | - |
+| [`ProgrammaticCategoryContext.astro`](./ProgrammaticCategoryContext.astro) | Astro UI Component | Astro Template | - |
 | [`SeoHead.astro`](./SeoHead.astro) | Componente Head SSR | Inyección de title, meta description, canonical, OG, Twitter y JSON-LD | [`src/lib/seo/schema.ts`](../../lib/seo/schema.ts) |
 
 ## Invariants & Directory Rules

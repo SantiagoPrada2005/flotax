@@ -4,10 +4,13 @@ import FlotaxErrorStateIsland from '../components/navigation/FlotaxErrorStateIsl
 
 const requestedPath = Astro.url.pathname;
 const enableSimulator = Astro.url.searchParams.get('simulador') === '1';
+Astro.response.status = 500;
 ---
 
 <LayoutApp
   title="500 — Interrupción temporal en el servicio · FlotaX"
+  description="Ocurrió una interrupción temporal al cargar la vista. Intenta nuevamente en unos segundos."
+  noindex={true}
   hideNav={true}
 >
   <FlotaxErrorStateIsland

@@ -1,0 +1,33 @@
+---
+import LayoutApp from '@/layouts/LayoutApp.astro';
+import EditorialInfoPage from '@/components/seo/EditorialInfoPage.astro';
+import {
+  buildBreadcrumbSchema,
+  resolveSiteUrl,
+  SECCIONES_TERMINOS,
+} from '@/lib/seo';
+
+const siteUrl = resolveSiteUrl(Astro.site);
+const breadcrumbs = [
+  { name: 'Inicio', path: '/' },
+  { name: 'Términos de Servicio', path: '/terminos' },
+];
+---
+
+<LayoutApp
+  title="Términos de Servicio y Condiciones de Alquiler | FlotaX"
+  description="Consulta los términos de uso, reservas, actas de entrega, responsabilidad por fotomultas y devolución de depósitos en FlotaX."
+  canonicalUrl={`${siteUrl}/terminos`}
+  ogImage="/images/landing/og-flotax.jpg"
+  structuredData={buildBreadcrumbSchema(breadcrumbs, siteUrl)}
+  activeTab="home"
+  navVariant="client"
+>
+  <EditorialInfoPage
+    eyebrow="MARCO OPERATIVO"
+    title="Términos de servicio de FlotaX"
+    intro="Condiciones generales que rigen las solicitudes de reserva, entrega pericial de vehículos, liquidación de tarifas y uso de la plataforma."
+    breadcrumbs={breadcrumbs}
+    sections={SECCIONES_TERMINOS}
+  />
+</LayoutApp>

@@ -1,0 +1,42 @@
+---
+import type { BreadcrumbItem } from '@/lib/seo';
+
+interface Props {
+  items: readonly BreadcrumbItem[];
+  class?: string | undefined;
+}
+
+const { items, class: className = '' } = Astro.props;
+---
+
+{items.length > 0 && (
+  <nav aria-label="Ruta de navegación" class:list={['w-full overflow-x-auto no-scrollbar', className]}>
+    <ol class="flex items-center gap-1.5 text-xs text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap">
+      {items.map((item, idx) => {
+        const esUltimo = idx === items.length - 1;
+        return (
+          <li class="inline-flex items-center gap-1.5">
+            {idx > 0 && (
+              <span aria-hidden="true" class="text-[#9CA3AF]">/</span>
+            )}
+            {esUltimo ? (
+              <span
+                aria-current="page"
+                class="font-semibold text-[#111827] dark:text-[#EDEDED] truncate max-w-[220px]"
+              >
+                {item.name}
+              </span>
+            ) : (
+              <a
+                href={item.path}
+                class="inline-flex min-h-[32px] items-center hover:text-[#111827] dark:hover:text-white transition-colors"
+              >
+                {item.name}
+              </a>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  </nav>
+)}

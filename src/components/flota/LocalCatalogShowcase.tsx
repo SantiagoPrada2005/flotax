@@ -8,6 +8,10 @@ export interface LocalCatalogShowcaseProps {
   esPerimetroCerrado?: boolean | undefined;
   localesRelacionados?: LocalPublicoContexto[] | undefined;
   localesDisponibles?: LocalPublicoContexto[] | undefined;
+  initialCategoria?: FiltroCategoriaCircular | undefined;
+  initialQuery?: string | undefined;
+  tituloPrincipal?: string | undefined;
+  subtituloPrincipal?: string | undefined;
 }
 
 export type FiltroCategoriaCircular =
@@ -143,10 +147,14 @@ export default function LocalCatalogShowcase({
   esPerimetroCerrado = false,
   localesRelacionados = [],
   localesDisponibles = [],
+  initialCategoria = 'TODOS',
+  initialQuery = '',
+  tituloPrincipal,
+  subtituloPrincipal,
 }: LocalCatalogShowcaseProps) {
-  const [categoriaActiva, setCategoriaActiva] = useState<FiltroCategoriaCircular>('TODOS');
+  const [categoriaActiva, setCategoriaActiva] = useState<FiltroCategoriaCircular>(initialCategoria);
   const [localFiltro, setLocalFiltro] = useState<string>('TODOS');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useState(initialQuery);
 
   const idsLocalesRelacionados = useMemo(
     () => new Set(localesRelacionados.map((l) => l.id)),
@@ -394,20 +402,24 @@ export default function LocalCatalogShowcase({
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-[#111827] dark:text-[#EDEDED] leading-tight">
-              {esPerimetroCerrado
-                ? local.nombre
-                : localesRelacionados.length > 0
-                  ? 'Flota disponible para ti'
-                  : 'Explora toda la flota'}
+              {tituloPrincipal
+                ? tituloPrincipal
+                : esPerimetroCerrado
+                  ? local.nombre
+                  : localesRelacionados.length > 0
+                    ? 'Flota disponible para ti'
+                    : 'Explora toda la flota'}
             </h1>
             <p className="text-xs sm:text-sm text-[#4B5563] dark:text-[#9CA3AF] mt-0.5">
-              {esPerimetroCerrado
-                ? local.direccion
-                  ? `${local.direccion} · Flota verificada para entrega inmediata`
-                  : 'Reserva directa sin intermediarios · Flota disponible en patio'
-                : localesRelacionados.length > 0
-                  ? `Priorizamos unidades de ${localesRelacionados.map((l) => l.nombre).join(', ')} sin limitar tus opciones en la red.`
-                  : 'Compara unidades disponibles en todos los locales de FlotaX y reserva al instante.'}
+              {subtituloPrincipal
+                ? subtituloPrincipal
+                : esPerimetroCerrado
+                  ? local.direccion
+                    ? `${local.direccion} · Flota verificada para entrega inmediata`
+                    : 'Reserva directa sin intermediarios · Flota disponible en patio'
+                  : localesRelacionados.length > 0
+                    ? `Priorizamos unidades de ${localesRelacionados.map((l) => l.nombre).join(', ')} sin limitar tus opciones en la red.`
+                    : 'Compara unidades disponibles en todos los locales de FlotaX y reserva al instante.'}
             </p>
           </div>
           {esPerimetroCerrado && (

@@ -9,6 +9,7 @@
 | :--- | :--- | :--- |
 | [`admin/`](./admin/) | Enrutamiento de páginas del entorno operativo y administración de FlotaX (Dashboard de patio, control de flota, operaciones, reservas y caja). | [INDEX.md](./admin/INDEX.md) |
 | [`alquilar/`](./alquilar/) | Directory `alquilar` | *(No index)* |
+| [`alquiler/`](./alquiler/) | Directory `alquiler` | *(No index)* |
 | [`api/`](./api/) | Directory `api` | *(No index)* |
 | [`c/`](./c/) | Directory `c` | *(No index)* |
 | [`catalogo/`](./catalogo/) | Directory `catalogo` | *(No index)* |
@@ -16,6 +17,7 @@
 | [`notificaciones/`](./notificaciones/) | Directory `notificaciones` | *(No index)* |
 | [`perfil/`](./perfil/) | Directory `perfil` | *(No index)* |
 | [`reservas/`](./reservas/) | Directory `reservas` | *(No index)* |
+| [`sedes/`](./sedes/) | Directory `sedes` | *(No index)* |
 | [`vehiculos/`](./vehiculos/) | Directory `vehiculos` | *(No index)* |
 
 ## File Manifest
@@ -30,8 +32,14 @@
 | [`index.astro`](./index.astro) | Página raíz `/` | Onboarding y landing pública de FlotaX | `@/layouts/LayoutApp.astro` |
 | [`login.astro`](./login.astro) | Página `/login` | Flujo de acceso OTP / Google | `@/components/auth/LoginFlow` |
 | [`offline.astro`](./offline.astro) | Página `/offline` | Vista de modo autónomo sin conexión a internet con sonar, auto-ping y rutas en caché | `@/components/navigation/FlotaxErrorStateIsland` |
+| [`para-patios.astro`](./para-patios.astro) | Page / Navigation Route | Astro Template | - |
+| [`preguntas-frecuentes.astro`](./preguntas-frecuentes.astro) | Page / Navigation Route | Astro Template | - |
+| [`privacidad.astro`](./privacidad.astro) | Page / Navigation Route | Astro Template | - |
 | [`registro.astro`](./registro.astro) | Página `/registro` | Registro de nuevos usuarios clientes | `@/components/auth/LoginFlow` |
+| [`requisitos.astro`](./requisitos.astro) | Page / Navigation Route | Astro Template | - |
+| [`robots.txt.ts`](./robots.txt.ts) | TypeScript / JavaScript Module | - | - |
 | [`sitemap.xml.ts`](./sitemap.xml.ts) | Endpoint Dinámico `/sitemap.xml` | Generador de mapa de sitio XML para SEO técnico y rastreo de vehículos | `cloudflare:workers`, `@/lib/db`, `@/lib/seo` |
+| [`terminos.astro`](./terminos.astro) | Page / Navigation Route | Astro Template | - |
 
 ## Invariants & Directory Rules
 

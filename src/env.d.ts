@@ -47,6 +47,8 @@ declare module 'cloudflare:workers' {
     MAPBOX_DAILY_GEOCODE_LIMIT?: string;
     /** Modo de ejecución del cron de retención ('simulacion' | 'real') */
     RETENCION_MODO?: string;
+    /** Token opcional de verificación de propiedad en Google Search Console */
+    GSC_SITE_VERIFICATION?: string;
     [key: string]: unknown;
   }
 

@@ -58,6 +58,7 @@ const RUTAS_SIN_CACHE: readonly string[] = [
   '/login',
   '/registro',
   '/home',
+  '/animacion',
   '/404',
   '/500',
   '/error',
@@ -117,7 +118,14 @@ export function resolverPoliticaCacheHtml(
     return crearPolitica(TTL_CACHE_HTML.offline, TTL_CACHE_HTML.offline * 2);
   }
 
-  if (ruta === '/') {
+  if (
+    ruta === '/' ||
+    ruta === '/para-patios' ||
+    ruta === '/requisitos' ||
+    ruta === '/preguntas-frecuentes' ||
+    ruta === '/privacidad' ||
+    ruta === '/terminos'
+  ) {
     return crearPolitica(TTL_CACHE_HTML.landing, TTL_CACHE_HTML.landing * 2);
   }
 
@@ -126,7 +134,11 @@ export function resolverPoliticaCacheHtml(
     ruta.startsWith('/catalogo/') ||
     ruta.startsWith('/c/') ||
     ruta === '/vehiculos' ||
-    ruta.startsWith('/vehiculos/')
+    ruta.startsWith('/vehiculos/') ||
+    ruta === '/alquiler' ||
+    ruta.startsWith('/alquiler/') ||
+    ruta === '/sedes' ||
+    ruta.startsWith('/sedes/')
   ) {
     return crearPolitica(TTL_CACHE_HTML.catalogo, TTL_CACHE_HTML.catalogo * 2);
   }

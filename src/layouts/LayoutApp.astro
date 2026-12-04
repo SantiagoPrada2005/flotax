@@ -7,15 +7,17 @@ import BottomNav from '../components/navigation/BottomNav.astro';
 import PwaRuntimeIsland from '../components/navigation/PwaRuntimeIsland';
 import PwaBootSplash from '../components/navigation/PwaBootSplash.astro';
 import SeoHead from '../components/seo/SeoHead.astro';
+import { esRutaPrivadaNoIndex, type JsonLdNode } from '@/lib/seo';
 
 interface Props {
   title?: string | undefined;
   description?: string | undefined;
   canonicalUrl?: string | undefined;
   ogImage?: string | undefined;
+  ogImageAlt?: string | undefined;
   ogType?: 'website' | 'article' | 'product' | undefined;
   noindex?: boolean | undefined;
-  structuredData?: Record<string, unknown> | Array<Record<string, unknown>> | undefined;
+  structuredData?: JsonLdNode | readonly JsonLdNode[] | undefined;
   activeTab?: 'home' | 'metrics' | 'search' | 'fleet' | 'wallet' | 'profile' | undefined;
   showBack?: boolean | undefined;
   backHref?: string | undefined;
@@ -29,6 +31,7 @@ const {
   description,
   canonicalUrl,
   ogImage,
+  ogImageAlt,
   ogType,
   noindex,
   structuredData,
@@ -41,17 +44,7 @@ const {
 } = Astro.props;
 
 const isAdmin = navVariant === 'admin';
-const isPrivateArea =
-  isAdmin ||
-  Astro.url.pathname.startsWith('/admin') ||
-  Astro.url.pathname.startsWith('/reservas') ||
-  Astro.url.pathname.startsWith('/perfil') ||
-  Astro.url.pathname.startsWith('/configuracion') ||
-  Astro.url.pathname.startsWith('/notificaciones') ||
-  Astro.url.pathname === '/login' ||
-  Astro.url.pathname === '/registro' ||
-  Astro.url.pathname === '/offline' ||
-  Astro.url.pathname === '/error';
+const isPrivateArea = isAdmin || esRutaPrivadaNoIndex(Astro.url.pathname);
 
 const resolvedNoIndex = noindex !== undefined ? noindex : isPrivateArea;
 
@@ -70,7 +63,7 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
 
 <!doctype html>
 <html
-  lang={idiomaInicial}
+  lang={idiomaInicial === 'en' ? 'en' : 'es-CO'}
   class:list={[
     "h-full bg-surface-canvas text-brand-primary antialiased",
     esOscuroInicial ? "dark" : ""
@@ -137,6 +130,7 @@ Astro.response.headers.set('Accept-CH', 'Sec-CH-Prefers-Color-Scheme');
       description={description}
       canonicalUrl={canonicalUrl}
       ogImage={ogImage}
+      ogImageAlt={ogImageAlt}
       ogType={ogType}
       noindex={resolvedNoIndex}
       structuredData={structuredData}

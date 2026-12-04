@@ -1,0 +1,114 @@
+---
+import type {
+  CategoriaActivaSeo,
+  CiudadActivaSeo,
+  DefinicionCategoriaSeo,
+  FaqSeoItem,
+} from '@/lib/seo';
+
+interface Props {
+  categoria?: DefinicionCategoriaSeo | null | undefined;
+  ciudad?: CiudadActivaSeo | null | undefined;
+  minPrecioDia: number | null;
+  maxPrecioDia: number | null;
+  categoriasActivas: readonly CategoriaActivaSeo[];
+  ciudadesActivas: readonly CiudadActivaSeo[];
+  faqs: readonly FaqSeoItem[];
+}
+
+const {
+  categoria,
+  ciudad,
+  minPrecioDia,
+  maxPrecioDia,
+  categoriasActivas,
+  ciudadesActivas,
+  faqs,
+} = Astro.props;
+
+const formatCop = (val: number) =>
+  new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0,
+  }).format(val);
+---
+
+<section class="mx-auto w-full max-w-6xl mt-8 space-y-6">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <article class="rounded-[26px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-5 sm:p-6 space-y-3">
+      <h2 class="font-display text-base sm:text-lg font-extrabold text-[#111827] dark:text-[#EDEDED]">
+        Tarifas y requisitos {ciudad ? `en ${ciudad.nombre}` : 'en Colombia'}
+      </h2>
+      <p class="text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">
+        {categoria
+          ? categoria.requisitosLicencia
+          : 'Para carros y SUVs se requiere licencia B1/C1 y 21+ años; para motos licencia A1/A2 y 18+ años; para patinetas documento de identidad vigente.'}
+      </p>
+      {minPrecioDia !== null && maxPrecioDia !== null && (
+        <p class="text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#EDEDED]">
+          Rango diario actual: {formatCop(minPrecioDia)} a {formatCop(maxPrecioDia)} / día
+        </p>
+      )}
+      <div class="pt-1 flex flex-wrap gap-3 text-xs font-semibold">
+        <a href="/requisitos" class="inline-flex min-h-[36px] items-center text-[#111827] dark:text-[#EDEDED] underline underline-offset-4 hover:text-[#4B5563]">
+          Ver todos los requisitos
+        </a>
+        <a href="/sedes" class="inline-flex min-h-[36px] items-center text-[#111827] dark:text-[#EDEDED] underline underline-offset-4 hover:text-[#4B5563]">
+          Directorio de sedes
+        </a>
+      </div>
+    </article>
+
+    <article class="rounded-[26px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-5 sm:p-6 space-y-3">
+      <h2 class="font-display text-base sm:text-lg font-extrabold text-[#111827] dark:text-[#EDEDED]">
+        Explora otras categorías y ciudades
+      </h2>
+      {categoriasActivas.length > 0 && (
+        <div class="flex flex-wrap gap-2">
+          {categoriasActivas.map((item) => (
+            <a
+              href={ciudad ? `/alquiler/${item.categoria.slug}/${ciudad.slug}` : `/alquiler/${item.categoria.slug}`}
+              class="inline-flex min-h-[36px] items-center rounded-full border border-[#9CA3AF]/40 dark:border-white/15 bg-[#EDEDED]/70 dark:bg-[#111827] px-3.5 text-xs font-semibold text-[#111827] dark:text-[#EDEDED] hover:border-[#111827] dark:hover:border-white transition-colors"
+            >
+              {item.categoria.nombreCorto} ({item.totalVehiculos})
+            </a>
+          ))}
+        </div>
+      )}
+      {ciudadesActivas.length > 0 && (
+        <div class="flex flex-wrap gap-2 pt-1">
+          {ciudadesActivas.map((c) => (
+            <a
+              href={categoria ? `/alquiler/${categoria.slug}/${c.slug}` : `/alquiler/${c.slug}`}
+              class="inline-flex min-h-[36px] items-center rounded-full border border-[#9CA3AF]/35 dark:border-white/15 px-3.5 text-xs font-medium text-[#4B5563] dark:text-[#D1D5DB] hover:text-[#111827] dark:hover:text-white transition-colors"
+            >
+              {c.nombre}
+            </a>
+          ))}
+        </div>
+      )}
+    </article>
+  </div>
+
+  {faqs.length > 0 && (
+    <div class="space-y-3">
+      <h2 class="font-display text-base sm:text-lg font-extrabold text-[#111827] dark:text-[#EDEDED]">
+        Preguntas frecuentes sobre {categoria ? categoria.nombreCorto.toLowerCase() : 'el alquiler'}
+      </h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {faqs.map((faq) => (
+          <details class="group rounded-2xl bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 overflow-hidden">
+            <summary class="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-4 py-3 text-xs sm:text-sm font-bold text-[#111827] dark:text-[#EDEDED]">
+              <span class="pr-3">{faq.question}</span>
+              <span aria-hidden="true" class="text-[#4B5563] dark:text-[#9CA3AF] transition-transform duration-200 group-open:rotate-180">↓</span>
+            </summary>
+            <p class="px-4 pb-4 text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">
+              {faq.answer}
+            </p>
+          </details>
+        ))}
+      </div>
+    </div>
+  )}
+</section>

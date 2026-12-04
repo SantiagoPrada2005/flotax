@@ -1,6 +1,7 @@
 ---
 import LayoutApp from "@/layouts/LayoutApp.astro";
 import VehicleStudioShowcase from "@/components/flota/VehicleStudioShowcase";
+import Breadcrumbs from "@/components/seo/Breadcrumbs.astro";
 import {
   obtenerVehiculoAsync,
   listarVehiculos,
@@ -8,7 +9,15 @@ import {
   obtenerLocalCatalogoPorDefecto,
 } from "@/lib/flota";
 import { resolveClientTimeContext } from "@/lib/time/client-time";
-import { buildVehicleProductSchema, buildBreadcrumbSchema } from "@/lib/seo";
+import {
+  buildVehicleProductSchema,
+  buildBreadcrumbSchema,
+  formatearDescripcionSeo,
+  formatearTituloSeo,
+  obtenerCategoriaSeoPorVehiculo,
+  obtenerResumenCalificacionesVehiculoD1,
+  resolveSiteUrl,
+} from "@/lib/seo";
 import { env } from "cloudflare:workers";
 import { getDb } from "@/lib/db";
 
@@ -17,61 +26,105 @@ const db = env.DB ? getDb(env.DB) : undefined;
 const localCautivo = Astro.locals.localCaptacion;
 const modoOperador = Astro.locals.modoPortal === "ADMIN";
 const { dateString: hoyISO } = resolveClientTimeContext(Astro.request);
+const siteUrl = resolveSiteUrl(Astro.site);
 
-// Resolver el vehículo activo sin bloquear unidades de otros locales de la red
 const vehiculo = id
   ? await obtenerVehiculoAsync(id, db, undefined, hoyISO)
   : undefined;
 
-if (!vehiculo) {
-  return Astro.redirect(modoOperador ? "/admin/flota" : "/catalogo");
+if (!vehiculo && modoOperador) {
+  return Astro.redirect("/admin/flota");
 }
 
-const local =
-  (vehiculo.localId
-    ? await obtenerLocalPorSlugOId(vehiculo.localId, db)
-    : null) ??
-  localCautivo ??
-  (await obtenerLocalCatalogoPorDefecto(db));
+if (!vehiculo) {
+  Astro.response.status = 404;
+}
 
-const flotaLocal = await listarVehiculos(db, { localId: local.id, hoyISO });
+const local = vehiculo
+  ? ((vehiculo.localId ? await obtenerLocalPorSlugOId(vehiculo.localId, db) : null) ??
+      localCautivo ??
+      (await obtenerLocalCatalogoPorDefecto(db)))
+  : null;
+
+const [flotaLocal, calificacionReal] = vehiculo && local
+  ? await Promise.all([
+      listarVehiculos(db, { localId: local.id, hoyISO }),
+      obtenerResumenCalificacionesVehiculoD1(db, vehiculo.id),
+    ])
+  : [[], null];
+
 const backHref = modoOperador ? "/admin/flota" : "/catalogo";
+const categoriaSeo = vehiculo
+  ? obtenerCategoriaSeoPorVehiculo(vehiculo.categoria, vehiculo.combustible)
+  : null;
+const breadcrumbs = vehiculo && categoriaSeo
+  ? [
+      { name: "Inicio", path: "/" },
+      { name: "Catálogo", path: "/catalogo" },
+      { name: categoriaSeo.nombreCorto, path: `/alquiler/${categoriaSeo.slug}` },
+      { name: `${vehiculo.marca} ${vehiculo.modelo}`, path: `/vehiculos/${vehiculo.id}` },
+    ]
+  : [{ name: "Inicio", path: "/" }, { name: "Catálogo", path: "/catalogo" }];
 
-const siteUrl = (Astro.site ? Astro.site.toString() : 'https://flotax.innovaweb.pro').replace(/\/$/, '');
-const vehicleSchema = buildVehicleProductSchema(vehiculo, siteUrl);
-const breadcrumbSchema = buildBreadcrumbSchema(
-  [
-    { name: 'Inicio', path: '/' },
-    { name: 'Catálogo', path: '/catalogo' },
-    { name: `${vehiculo.marca} ${vehiculo.modelo}`, path: `/vehiculos/${vehiculo.id}` },
-  ],
-  siteUrl
-);
+const schemas = vehiculo && local
+  ? [
+      buildVehicleProductSchema(vehiculo, siteUrl, {
+        local,
+        calificacion: calificacionReal,
+        fechaBaseISO: hoyISO,
+      }),
+      buildBreadcrumbSchema(breadcrumbs, siteUrl),
+    ]
+  : undefined;
 
-const seoTitle = `Alquiler de ${vehiculo.marca} ${vehiculo.modelo} (${vehiculo.anio}) — ${local.nombre} | FlotaX`;
-const seoDescription = `Alquila ${vehiculo.marca} ${vehiculo.modelo} (${vehiculo.categoriaEtiqueta}) desde $${vehiculo.precioDia.toLocaleString('es-CO')}/día en ${local.nombre}. Transmisión ${vehiculo.transmision}, ${vehiculo.combustible}. Entrega en 3 minutos.`;
-const canonicalUrl = `${siteUrl}/vehiculos/${vehiculo.id}`;
+const ciudadTexto = local?.ciudad ? ` en ${local.ciudad}` : "";
+const seoTitle = vehiculo
+  ? formatearTituloSeo(`Alquilar ${vehiculo.marca} ${vehiculo.modelo} ${vehiculo.anio}${ciudadTexto}`)
+  : "Vehículo no encontrado | FlotaX";
+const seoDescription = vehiculo && local
+  ? formatearDescripcionSeo(
+      `Alquila ${vehiculo.marca} ${vehiculo.modelo} (${vehiculo.categoriaEtiqueta}) desde $${vehiculo.precioDia.toLocaleString("es-CO")}/día en ${local.nombre}${ciudadTexto}. ${vehiculo.transmision}, ${vehiculo.combustible}. Entrega en 3 minutos.`
+    )
+  : "La unidad solicitada no está disponible. Explora el catálogo completo de vehículos en alquiler de FlotaX.";
 ---
 
 <LayoutApp
   title={seoTitle}
   description={seoDescription}
-  canonicalUrl={canonicalUrl}
-  ogImage={vehiculo.imagenUrl}
-  ogType="product"
-  structuredData={[vehicleSchema, breadcrumbSchema]}
+  canonicalUrl={vehiculo ? `${siteUrl}/vehiculos/${vehiculo.id}` : undefined}
+  ogImage={vehiculo?.imagenUrl}
+  ogImageAlt={vehiculo ? `${vehiculo.marca} ${vehiculo.modelo} ${vehiculo.anio} en alquiler` : undefined}
+  ogType={vehiculo ? "product" : "website"}
+  noindex={!vehiculo}
+  structuredData={schemas}
   showBack={true}
   backHref={backHref}
   activeTab={modoOperador ? "fleet" : "home"}
   navVariant={modoOperador ? "admin" : "client"}
 >
-  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 py-2 pb-28">
-    <VehicleStudioShowcase
-      client:load
-      vehiculoInicial={vehiculo}
-      flotaLocal={flotaLocal}
-      local={local}
-      hoyISO={hoyISO}
-    />
+  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 py-2 pb-28 space-y-3">
+    {vehiculo && local ? (
+      <>
+        <div class="mx-auto w-full max-w-md sm:max-w-xl">
+          <Breadcrumbs items={breadcrumbs} />
+        </div>
+        <VehicleStudioShowcase
+          client:load
+          vehiculoInicial={vehiculo}
+          flotaLocal={flotaLocal}
+          local={local}
+          hoyISO={hoyISO}
+        />
+      </>
+    ) : (
+      <section class="mx-auto max-w-xl rounded-[28px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-8 text-center space-y-4">
+        <h1 class="font-display text-2xl font-black text-[#111827] dark:text-[#EDEDED]">Vehículo no encontrado</h1>
+        <p class="text-sm text-[#4B5563] dark:text-[#9CA3AF]">Esta unidad no está activa o fue retirada del inventario.</p>
+        <div class="flex justify-center gap-3 pt-2">
+          <a href="/catalogo" class="inline-flex min-h-[44px] items-center rounded-full bg-[#111827] dark:bg-white px-5 text-xs font-bold text-white dark:text-[#111827]">Ver catálogo completo</a>
+          <a href="/sedes" class="inline-flex min-h-[44px] items-center rounded-full border border-[#9CA3AF]/50 px-5 text-xs font-bold text-[#111827] dark:text-[#EDEDED]">Explorar sedes</a>
+        </div>
+      </section>
+    )}
   </div>
 </LayoutApp>

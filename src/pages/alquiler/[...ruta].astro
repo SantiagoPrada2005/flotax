@@ -1,0 +1,120 @@
+---
+import LayoutApp from '@/layouts/LayoutApp.astro';
+import LocalCatalogShowcase from '@/components/flota/LocalCatalogShowcase';
+import Breadcrumbs from '@/components/seo/Breadcrumbs.astro';
+import ProgrammaticCategoryContext from '@/components/seo/ProgrammaticCategoryContext.astro';
+import {
+  listarVehiculos,
+  listarLocalesPublicosActivos,
+  obtenerLocalCatalogoPorDefecto,
+} from '@/lib/flota';
+import { resolveClientTimeContext } from '@/lib/time/client-time';
+import {
+  buildBreadcrumbSchema,
+  buildCollectionItemListSchema,
+  buildFaqSchema,
+  FAQS_LANDING,
+  resolverRutaProgramaticaAlquiler,
+  resolveSiteUrl,
+} from '@/lib/seo';
+import { env } from 'cloudflare:workers';
+import { getDb } from '@/lib/db';
+
+const db = env.DB ? getDb(env.DB) : undefined;
+const { dateString: hoyISO } = resolveClientTimeContext(Astro.request);
+const siteUrl = resolveSiteUrl(Astro.site);
+
+const [todosVehiculos, localesActivos, localDefecto] = await Promise.all([
+  listarVehiculos(db, { hoyISO }),
+  listarLocalesPublicosActivos(db),
+  obtenerLocalCatalogoPorDefecto(db),
+]);
+
+const res = resolverRutaProgramaticaAlquiler({
+  rawRuta: Astro.params.ruta ?? '',
+  todosVehiculos,
+  localesActivos,
+});
+
+if (!res.rutaValida) {
+  Astro.response.status = 404;
+}
+
+const breadcrumbs = [
+  { name: 'Inicio', path: '/' },
+  { name: 'Catálogo', path: '/catalogo' },
+  ...(res.categoriaActual ? [{ name: res.categoriaActual.nombreCorto, path: `/alquiler/${res.categoriaActual.slug}` }] : []),
+  ...(res.ciudadActual ? [{ name: res.ciudadActual.nombre, path: res.rutaCanonica }] : []),
+];
+const faqsSegmento = res.categoriaActual ? res.categoriaActual.faqs : FAQS_LANDING.slice(0, 4);
+const schemas = res.tieneInventario
+  ? [
+      buildCollectionItemListSchema({
+        url: `${siteUrl}${res.rutaCanonica}`,
+        name: res.resumen.h1,
+        description: res.resumen.description,
+        siteUrl,
+        items: res.vehiculosFiltrados.slice(0, 24).map((v) => ({
+          name: `${v.marca} ${v.modelo} (${v.anio})`,
+          url: `/vehiculos/${v.id}`,
+          image: v.imagenUrl,
+        })),
+      }),
+      buildBreadcrumbSchema(breadcrumbs, siteUrl),
+      buildFaqSchema(faqsSegmento),
+    ]
+  : undefined;
+---
+
+<LayoutApp
+  title={res.rutaValida ? res.resumen.title : 'Categoría o ciudad no encontrada | FlotaX'}
+  description={res.rutaValida ? res.resumen.description : 'La categoría o ciudad consultada no tiene sedes activas. Explora el catálogo general de FlotaX.'}
+  canonicalUrl={res.rutaValida ? `${siteUrl}${res.rutaCanonica}` : undefined}
+  ogImage="/images/landing/og-flotax.jpg"
+  noindex={!res.tieneInventario}
+  structuredData={schemas}
+  activeTab="home"
+  navVariant="client"
+>
+  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-3 sm:py-5 pb-28 space-y-5">
+    {res.rutaValida ? (
+      <>
+        <Breadcrumbs items={breadcrumbs} />
+        <LocalCatalogShowcase
+          client:load
+          local={res.ciudadActual?.locales[0] ?? localDefecto}
+          initialVehiculos={res.vehiculosFiltrados}
+          esPerimetroCerrado={false}
+          localesDisponibles={localesActivos}
+          initialCategoria={res.categoriaActual ? res.categoriaActual.categoriaFiltro : 'TODOS'}
+          tituloPrincipal={res.resumen.h1}
+          subtituloPrincipal={res.resumen.subtitulo}
+        />
+        <ProgrammaticCategoryContext
+          categoria={res.categoriaActual}
+          ciudad={res.ciudadActual}
+          minPrecioDia={res.minPrecioDia}
+          maxPrecioDia={res.maxPrecioDia}
+          categoriasActivas={res.segmentosActivos.categorias}
+          ciudadesActivas={res.segmentosActivos.ciudades}
+          faqs={faqsSegmento}
+        />
+      </>
+    ) : (
+      <section class="mx-auto max-w-xl rounded-[28px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-8 text-center space-y-4">
+        <h1 class="font-display text-2xl font-black text-[#111827] dark:text-[#EDEDED]">Ruta de alquiler no disponible</h1>
+        <p class="text-sm text-[#4B5563] dark:text-[#9CA3AF]">Aún no operamos este segmento o ciudad. Explora las ciudades y categorías activas:</p>
+        <div class="flex flex-wrap justify-center gap-2 pt-2">
+          {res.segmentosActivos.ciudades.map((c) => (
+            <a href={`/alquiler/${c.slug}`} class="inline-flex min-h-[40px] items-center rounded-full bg-[#111827] dark:bg-white px-4 text-xs font-bold text-white dark:text-[#111827]">
+              {c.nombre} ({c.totalVehiculos})
+            </a>
+          ))}
+          <a href="/catalogo" class="inline-flex min-h-[40px] items-center rounded-full border border-[#9CA3AF]/50 px-4 text-xs font-bold text-[#111827] dark:text-[#EDEDED]">
+            Catálogo completo
+          </a>
+        </div>
+      </section>
+    )}
+  </div>
+</LayoutApp>

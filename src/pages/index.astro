@@ -6,32 +6,51 @@ import LandingFleetShowcase from '../components/landing/LandingFleetShowcase.ast
 import LandingSteps from '../components/landing/LandingSteps.astro';
 import LandingRequirements from '../components/landing/LandingRequirements.astro';
 import LandingPriceBreakdown from '../components/landing/LandingPriceBreakdown.astro';
+import LandingFaq from '../components/landing/LandingFaq.astro';
 import LandingFinalCta from '../components/landing/LandingFinalCta.astro';
 import LandingFooter from '../components/landing/LandingFooter.astro';
+import {
+  buildAutoRentalSchema,
+  buildFaqSchema,
+  buildOrganizationSchema,
+  buildWebSiteSchema,
+  FAQS_LANDING,
+  resolveSiteUrl,
+} from '@/lib/seo';
 
 const user = Astro.locals.user;
 const usuario = Astro.locals.usuario;
+const siteUrl = resolveSiteUrl(Astro.site);
+const landingSchemas = [
+  buildOrganizationSchema(siteUrl),
+  buildWebSiteSchema(siteUrl),
+  buildAutoRentalSchema(siteUrl),
+  buildFaqSchema(FAQS_LANDING),
+];
 ---
 
 <LayoutApp
-  title="FlotaX — Alquiler de Vehículos en Tiempo Real | Autos, SUVs y Motos"
-  description="Alquila vehículos en tiempo real con entrega en 3 minutos. Catálogo de autos sedán, SUVs familiares, motos y patinetas eléctricas sin trámites ni papeleo."
+  title="Alquiler de Carros, SUVs y Motos en Colombia | FlotaX"
+  description="Alquila carros, SUVs, motos y patinetas eléctricas en tiempo real con entrega en 3 minutos, tarifas claras y peritaje fotográfico digital."
   canonicalUrl="https://flotax.innovaweb.pro/"
-  ogImage="/images/landing/hero-vehicle.webp"
+  ogImage="/images/landing/og-flotax.jpg"
+  ogImageAlt="FlotaX — Alquiler de carros, SUVs, motos y patinetas en Colombia"
   ogType="website"
+  structuredData={landingSchemas}
   hideNav={true}
 >
-  <div class="relative z-10 bg-[#F5F5F5] dark:bg-[#111827] flex flex-col w-full antialiased selection:bg-[#2E4E8F] selection:text-white transition-colors duration-200">
+  <div class="relative z-10 bg-[#F5F5F5] dark:bg-[#111827] flex flex-col w-full antialiased selection:bg-[#4B5563]/20 selection:text-[#111827] dark:selection:text-white transition-colors duration-200">
     <LandingHeader user={user} usuario={usuario} />
 
-    <main class="flex-1 flex flex-col w-full -mt-14 sm:-mt-16 md:-mt-18">
+    <div class="flex-1 flex flex-col w-full -mt-14 sm:-mt-16 md:-mt-18">
       <LandingHero />
       <LandingFleetShowcase />
       <LandingSteps />
       <LandingRequirements />
       <LandingPriceBreakdown />
+      <LandingFaq />
       <LandingFinalCta />
-    </main>
+    </div>
   </div>
 
   <!-- Footer con revelación parallax estilo Erthos (sticky bottom-0 z-0, blanco puro sin sombras ni separaciones) -->

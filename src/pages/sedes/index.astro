@@ -1,0 +1,123 @@
+---
+import LayoutApp from '@/layouts/LayoutApp.astro';
+import Breadcrumbs from '@/components/seo/Breadcrumbs.astro';
+import {
+  listarLocalesPublicosActivos,
+  listarVehiculos,
+  normalizarPoliticaOperativaLocal,
+} from '@/lib/flota';
+import { politicasLocal, type PoliticaLocalSelect } from '@/db/schema';
+import {
+  buildBreadcrumbSchema,
+  buildCollectionItemListSchema,
+  normalizarSlugCiudad,
+  resolveSiteUrl,
+} from '@/lib/seo';
+import { env } from 'cloudflare:workers';
+import { getDb } from '@/lib/db';
+
+const db = env.DB ? getDb(env.DB) : undefined;
+const siteUrl = resolveSiteUrl(Astro.site);
+
+const [locales, vehiculos, politicasRows] = await Promise.all([
+  listarLocalesPublicosActivos(db),
+  listarVehiculos(db),
+  db ? db.select().from(politicasLocal).catch(() => []) : Promise.resolve([]),
+]);
+
+const politicaPorLocal = new Map<string, PoliticaLocalSelect>(
+  politicasRows.map((p) => [p.localId, p])
+);
+const conteoPorLocal = new Map<string, number>();
+for (const v of vehiculos) {
+  if (v.localId && v.estado !== 'FUERA_SERVICIO') {
+    conteoPorLocal.set(v.localId, (conteoPorLocal.get(v.localId) ?? 0) + 1);
+  }
+}
+
+const gruposPorCiudad = new Map<string, typeof locales>();
+for (const loc of locales) {
+  const ciudad = loc.ciudad?.trim() || 'Colombia';
+  const lista = gruposPorCiudad.get(ciudad) ?? [];
+  lista.push(loc);
+  gruposPorCiudad.set(ciudad, lista);
+}
+
+const breadcrumbs = [{ name: 'Inicio', path: '/' }, { name: 'Sedes y Patios', path: '/sedes' }];
+const schemas = [
+  buildCollectionItemListSchema({
+    url: `${siteUrl}/sedes`,
+    name: 'Sedes y Patios de Alquiler FlotaX',
+    description: 'Directorio oficial de patios de alquiler de vehículos activos en Colombia con atención presencial y entrega digital.',
+    siteUrl,
+    items: locales.map((loc) => ({
+      name: `${loc.nombre}${loc.ciudad ? ` — ${loc.ciudad}` : ''}`,
+      url: `/c/${loc.slug}`,
+    })),
+  }),
+  buildBreadcrumbSchema(breadcrumbs, siteUrl),
+];
+---
+
+<LayoutApp
+  title="Sedes y Patios de Alquiler en Colombia | FlotaX"
+  description="Encuentra los patios y sedes verificadas de FlotaX en Colombia. Consulta horarios, dirección, cobertura a domicilio y flota disponible en cada sede."
+  canonicalUrl={`${siteUrl}/sedes`}
+  ogImage="/images/landing/og-flotax.jpg"
+  structuredData={schemas}
+  activeTab="home"
+  navVariant="client"
+>
+  <div class="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-28 space-y-6">
+    <Breadcrumbs items={breadcrumbs} />
+    <header class="space-y-2">
+      <h1 class="font-display text-2xl sm:text-4xl font-black tracking-tight text-[#111827] dark:text-[#EDEDED]">
+        Sedes y patios verificados en Colombia
+      </h1>
+      <p class="text-sm sm:text-base text-[#4B5563] dark:text-[#9CA3AF]">
+        Elige tu sede cercana para explorar su flota exclusiva, horarios de entrega y disponibilidad en tiempo real.
+      </p>
+    </header>
+
+    {Array.from(gruposPorCiudad.entries()).map(([ciudad, sedesCiudad]) => (
+      <section class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-display text-lg sm:text-xl font-bold text-[#111827] dark:text-[#EDEDED]">
+            {ciudad}
+          </h2>
+          <a href={`/alquiler/${normalizarSlugCiudad(ciudad)}`} class="text-xs font-semibold text-[#111827] dark:text-[#EDEDED] underline underline-offset-4">
+            Ver vehículos en {ciudad} →
+          </a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {sedesCiudad.map((loc) => {
+            const polRaw = politicaPorLocal.get(loc.id);
+            const pol = normalizarPoliticaOperativaLocal(polRaw);
+            const unidades = conteoPorLocal.get(loc.id) ?? 0;
+            return (
+              <article class="rounded-[24px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-5 flex flex-col justify-between gap-4">
+                <div class="space-y-1.5">
+                  <h3 class="font-display text-base sm:text-lg font-extrabold text-[#111827] dark:text-[#EDEDED]">
+                    {loc.nombre}
+                  </h3>
+                  <p class="text-xs text-[#4B5563] dark:text-[#D1D5DB]">
+                    {loc.direccion ?? `${ciudad} · Sede verificada`}
+                  </p>
+                  <p class="text-xs text-[#4B5563] dark:text-[#9CA3AF]">
+                    Horario: {pol.horaApertura} – {pol.horaCierre} · {unidades} {unidades === 1 ? 'unidad' : 'unidades'}
+                  </p>
+                </div>
+                <a
+                  href={`/c/${loc.slug}`}
+                  class="fx-press inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#111827] dark:bg-white px-4 text-xs font-bold text-white dark:text-[#111827]"
+                >
+                  Ver flota del patio →
+                </a>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    ))}
+  </div>
+</LayoutApp>

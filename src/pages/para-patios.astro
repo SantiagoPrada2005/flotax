@@ -1,0 +1,83 @@
+---
+import LayoutApp from '@/layouts/LayoutApp.astro';
+import Breadcrumbs from '@/components/seo/Breadcrumbs.astro';
+import {
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  buildSoftwareApplicationSchema,
+  FAQS_B2B_PATIOS,
+  resolveSiteUrl,
+} from '@/lib/seo';
+
+const siteUrl = resolveSiteUrl(Astro.site);
+const breadcrumbs = [{ name: 'Inicio', path: '/' }, { name: 'Software para Patios', path: '/para-patios' }];
+const schemas = [
+  buildSoftwareApplicationSchema(siteUrl),
+  buildBreadcrumbSchema(breadcrumbs, siteUrl),
+  buildFaqSchema(FAQS_B2B_PATIOS),
+];
+
+const capacidades = [
+  { titulo: 'Catálogo Anti-Fuga con QR', detalle: 'Cada sede obtiene un enlace exclusivo (/c/tu-patio) para fidelizar sus propios clientes sin perder reservas.' },
+  { titulo: 'Peritaje Fotográfico R2 360°', detalle: 'Actas digitales de entrega y devolución con evidencia inmutable, odómetro, combustible y firma del cliente.' },
+  { titulo: 'Calendario y Bloqueos Automáticos', detalle: 'Evita cruces de fechas entre reservas activas, prórrogas, pausas y mantenimientos en taller.' },
+  { titulo: 'Caja Operativa y Fianzas', detalle: 'Liquidación clara de abonos, saldos pendientes, depósitos de garantía, multas y vencimientos SOAT/RTM.' },
+];
+---
+
+<LayoutApp
+  title="Software para Alquiler de Vehículos y Patios | FlotaX"
+  description="Digitaliza tu rentadora de carros, motos o scooters con FlotaX: calendario en tiempo real, peritaje fotográfico R2, caja operativa y catálogo propio."
+  canonicalUrl={`${siteUrl}/para-patios`}
+  ogImage="/images/landing/og-flotax.jpg"
+  structuredData={schemas}
+  activeTab="home"
+  navVariant="client"
+>
+  <div class="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-28 space-y-8">
+    <Breadcrumbs items={breadcrumbs} />
+    <header class="rounded-[32px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-6 sm:p-10 space-y-4">
+      <span class="inline-flex rounded-full bg-[#EDEDED] dark:bg-[#111827] px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-wider text-[#4B5563] dark:text-[#9CA3AF]">
+        PARA DUEÑOS DE FLOTAS Y RENTADORAS
+      </span>
+      <h1 class="font-display text-3xl sm:text-4xl font-black tracking-tight text-[#111827] dark:text-[#EDEDED] leading-tight">
+        Sistema operativo móvil para rentadoras de vehículos en Colombia
+      </h1>
+      <p class="text-sm sm:text-base text-[#4B5563] dark:text-[#D1D5DB] max-w-3xl leading-relaxed">
+        Controla tu flota de autos, SUVs, motos y patinetas desde el celular en patio: reservas sin cruces, actas periciales con fotos en la nube, contratos y caja operativa.
+      </p>
+      <div class="flex flex-wrap gap-3 pt-2">
+        <a href="/admin/onboarding?modo=crear" class="fx-press inline-flex min-h-[44px] items-center rounded-full bg-[#111827] dark:bg-white px-6 text-xs sm:text-sm font-bold text-white dark:text-[#111827]">
+          Crear mi patio ahora →
+        </a>
+        <a href="/catalogo" class="fx-press inline-flex min-h-[44px] items-center rounded-full border border-[#9CA3AF]/50 px-5 text-xs sm:text-sm font-semibold text-[#111827] dark:text-[#EDEDED]">
+          Explorar catálogo público
+        </a>
+      </div>
+    </header>
+
+    <section class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {capacidades.map((cap) => (
+        <article class="rounded-[24px] bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 p-5 sm:p-6 space-y-2">
+          <h2 class="font-display text-lg font-bold text-[#111827] dark:text-[#EDEDED]">{cap.titulo}</h2>
+          <p class="text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">{cap.detalle}</p>
+        </article>
+      ))}
+    </section>
+
+    <section class="space-y-3">
+      <h2 class="font-display text-xl font-bold text-[#111827] dark:text-[#EDEDED]">Preguntas frecuentes de operadores</h2>
+      <div class="space-y-3">
+        {FAQS_B2B_PATIOS.map((faq) => (
+          <details class="group rounded-2xl bg-white dark:bg-[#1F2937] border border-[#9CA3AF]/30 dark:border-white/10 overflow-hidden">
+            <summary class="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-5 py-3.5 text-sm font-bold text-[#111827] dark:text-[#EDEDED]">
+              <span class="pr-3">{faq.question}</span>
+              <span aria-hidden="true" class="transition-transform duration-200 group-open:rotate-180">↓</span>
+            </summary>
+            <p class="px-5 pb-4 text-xs sm:text-sm text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">{faq.answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  </div>
+</LayoutApp>
